@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from PIL import Image, UnidentifiedImageError
 from backend import storage, documents
 from backend.search import search_web
+from backend.file_reader import extract_document
 
 APP_NAME = "Lumen AI"
 DEFAULT_BASE = os.getenv("MODEL_BASE_URL", "http://127.0.0.1:11434/v1").rstrip("/")
@@ -78,7 +79,7 @@ TOOLS: list[dict[str, Any]] = [
  {"id":"chat","name":"Multi-model chat","status":"ready","description":"Route chat to server-configured compatible model providers."},
  {"id":"provider-router","name":"Provider router","status":"ready","description":"Choose from configured local or hosted model endpoints."},
  {"id":"conversation-store","name":"Chat history","status":"ready","description":"Local SQLite conversation storage for a single-server installation."},
- {"id":"document-export","name":"PDF / DOCX / XLSX / ZIP export","status":"ready","description":"Generate documents and safe ZIP archives from supplied text and rows."},
+ {"id":"document-tools","name":"PDF / DOCX / XLSX / ZIP import and export","status":"ready","description":"Extract text from common documents and generate downloadable exports."},
  {"id":"gif-maker","name":"GIF maker","status":"ready","description":"Create animated GIFs from uploaded image frames."},
  {"id":"web-research","name":"Web research","status":"configurable","description":"Requires a trusted SearXNG JSON endpoint via SEARXNG_URL."},
  {"id":"code-workspace","name":"Code workspace","status":"planned","description":"Code runner remains disabled until a separately isolated sandbox service is deployed."},
