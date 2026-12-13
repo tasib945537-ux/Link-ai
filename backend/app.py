@@ -1,8 +1,10 @@
 from __future__ import annotations
 import os
+from pathlib import Path
 from typing import Any
 import httpx
 from fastapi import FastAPI, HTTPException
+from fastapi.responses import FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
@@ -67,3 +69,12 @@ async def chat(body: ChatRequest):
         raise HTTPException(502,f"Model server returned HTTP {exc.response.status_code}. Check model configuration.") from exc
     except (KeyError,IndexError,ValueError) as exc:
         raise HTTPException(502,"Unsupported response from model server.") from exc
+
+
+WEB_INDEX = Path(__file__).resolve().parent.parent / "frontend" / "index.html"
+
+@app.get("/", include_in_schema=False)
+async def home():
+    if not WEB_INDEX.is_file():
+        raise HTTPException(404, "Web interface is not installed.")
+    return FileResponse(WEB_INDEX)
