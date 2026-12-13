@@ -194,6 +194,8 @@ async def create_gif(frames:list[UploadFile]=File(...),duration_ms:int=400):
             if len(raw)>5*1024*1024:
                 raise HTTPException(413,"Each frame must be 5 MB or smaller.")
             image=Image.open(BytesIO(raw))
+            if image.width < 1 or image.height < 1 or image.width * image.height > 16_000_000:
+                raise HTTPException(413,"Image dimensions are too large.")
             image.load()
             images.append(image.convert("RGBA"))
     except (UnidentifiedImageError,OSError) as exc:
@@ -202,8 +204,6 @@ async def create_gif(frames:list[UploadFile]=File(...),duration_ms:int=400):
         for item in frames:
             await item.close()
     target=images[0].size
-    if target[0]*target[1]>16_000_000:
-        raise HTTPException(413,"Image dimensions are too large.")
     normalized=[]
     for image in images:
         frame=image.copy()
