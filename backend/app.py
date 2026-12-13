@@ -15,6 +15,7 @@ from PIL import Image, UnidentifiedImageError
 from backend import storage, documents
 from backend.search import search_web
 from backend.file_reader import extract_document
+from backend.integrations import list_integrations as integration_catalog
 
 APP_NAME = "Lumen AI"
 DEFAULT_BASE = os.getenv("MODEL_BASE_URL", "http://127.0.0.1:11434/v1").rstrip("/")
@@ -43,7 +44,7 @@ def load_providers() -> list[dict[str, str]]:
         raise RuntimeError(f"Invalid PROVIDERS_JSON: {exc}") from exc
 
 PROVIDERS = load_providers()
-app = FastAPI(title=APP_NAME, version="0.4.0", description="Extensible multi-model AI workspace")
+app = FastAPI(title=APP_NAME, version="0.5.0", description="Extensible multi-model AI workspace")
 app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=False, allow_methods=["GET","POST"], allow_headers=["Content-Type","Authorization"])
 
 @app.on_event("startup")
@@ -92,15 +93,19 @@ TOOLS: list[dict[str, Any]] = [
 
 @app.get("/api/health")
 async def health():
-    return {"ok":True,"app":APP_NAME,"version":"0.4.0"}
+    return {"ok":True,"app":APP_NAME,"version":"0.5.0"}
 
 @app.get("/api/tools")
 async def list_tools():
     return {"tools":TOOLS}
 
 @app.get("/api/integrations")
-async def list_integrations():
-    return {"integrations":[{"id":"github","name":"GitHub","category":"Developer","status":"planned","capabilities":["Repositories","Issues and pull requests","Workflow status"],"access":"Read-only first; write actions require explicit confirmation."},{"id":"dropbox","name":"Dropbox","category":"Files","status":"planned","capabilities":["Search files","Read documents","Save exports"],"access":"Only selected folders and files."},{"id":"notion","name":"Notion","category":"Workspace","status":"planned","capabilities":["Search workspace","Read pages","Create pages"],"access":"Page-level permissions; confirm writes."},{"id":"google-calendar","name":"Google Calendar","category":"Productivity","status":"planned","capabilities":["Read events","Check availability","Create events"],"access":"Confirm before creating or changing events."},{"id":"gmail","name":"Gmail","category":"Communication","status":"planned","capabilities":["Search email","Read messages","Draft replies"],"access":"Draft-only by default; sending requires confirmation."},{"id":"figma","name":"Figma","category":"Design","status":"planned","capabilities":["Read design context","Export assets","Create design drafts"],"access":"Use least-privilege file access."},{"id":"canva","name":"Canva","category":"Design","status":"planned","capabilities":["Create designs","Edit drafts","Export files"],"access":"User-approved design actions."},{"id":"mcp","name":"MCP app connections","category":"Extensibility","status":"planned","capabilities":["Connect compatible tool servers","Discover tools","Call approved tools"],"access":"Allowlisted servers only; inspect tool permissions before enabling."}]}
+async def get_integrations():
+    """Return integration metadata without secrets or remote tool execution."""
+    try:
+        return integration_catalog()
+    except RuntimeError as exc:
+        raise HTTPException(500, str(exc)) from exc
 
 @app.get("/api/providers")
 async def list_providers():
