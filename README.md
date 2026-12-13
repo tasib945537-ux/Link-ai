@@ -3,7 +3,7 @@
 **Repository:** [Link-ai](https://github.com/tasib945537-ux/Link-ai) · **Product:** Lumen AI  
 **Tagline:** One workspace. Many models. More ways to build.
 
-Lumen AI is a modular, self-hostable AI workspace. Current modules include multi-provider chat routing, local SQLite chat history, PDF/DOCX/XLSX/ZIP exports, GIF assembly from user-supplied image frames, configurable SearXNG search, and a lightweight Android companion client.
+Lumen AI is a modular, self-hostable AI workspace. Current modules include multi-provider chat routing, local SQLite chat history, PDF/DOCX/XLSX/ZIP exports, GIF assembly from user-supplied image frames, configurable SearXNG search, and a lightweight Android companion client, plus an integration catalog and MCP server allowlist foundation.
 
 ## Current capabilities
 - FastAPI backend and responsive web workspace.
@@ -12,6 +12,7 @@ Lumen AI is a modular, self-hostable AI workspace. Current modules include multi
 - PDF, DOCX, XLSX and ZIP import/export endpoints, including bounded text extraction from PDF, DOCX, XLSX, TXT, Markdown, CSV and JSON.
 - GIF creation from 2–24 uploaded image frames.
 - Optional SearXNG web search adapter.
+- App integration catalog and secure MCP server metadata allowlist (OAuth and remote tool execution are not active yet).
 - Coding assistant through the selected chat model (does not execute code).
 - Android WebView companion source and APK workflow.
 - Docker Compose starter for local API + SearXNG.
@@ -43,9 +44,11 @@ See [docs/ANDROID.md](docs/ANDROID.md). The GitHub Actions workflow builds a deb
 - [Termux setup](docs/TERMUX.md)
 - [App integrations and MCP connection plan](docs/INTEGRATIONS.md)
 - [Roadmap](ROADMAP.md)
+- [App integrations and MCP](docs/INTEGRATIONS.md)
+- [Connector security checklist](docs/CONNECTOR_SECURITY.md)
 
 ## Not yet connected
-Image generation/editing, video generation/editing, speech-to-text, text-to-speech, and an isolated code execution sandbox still need separate providers/services. The code assistant drafts/reviews code but never executes it. Authentication, multi-user access isolation, production storage, quotas, and public-deployment hardening are also not complete.
+Image generation/editing, video generation/editing, speech-to-text, text-to-speech, and an isolated code execution sandbox still need separate providers/services. The code assistant drafts/reviews code but never executes it. OAuth authorization, per-user connection storage, live MCP tool execution, authentication, multi-user access isolation, production storage, quotas, and public-deployment hardening are also not complete.
 
 ## Important
 No model weights are included. Local inference requires capable hardware; hosted providers may require accounts, tokens, quotas, or payment. Never commit API keys. Do not expose this development service publicly without authentication and security review.
