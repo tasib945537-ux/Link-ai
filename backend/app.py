@@ -1,13 +1,19 @@
 from __future__ import annotations
 import json
 import os
+import re
+import zipfile
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
+from PIL import Image, UnidentifiedImageError
+from backend import storage, documents
+from backend.search import search_web
 
 APP_NAME = "Lumen AI"
 DEFAULT_BASE = os.getenv("MODEL_BASE_URL", "http://127.0.0.1:11434/v1").rstrip("/")
@@ -36,8 +42,12 @@ def load_providers() -> list[dict[str, str]]:
         raise RuntimeError(f"Invalid PROVIDERS_JSON: {exc}") from exc
 
 PROVIDERS = load_providers()
-app = FastAPI(title=APP_NAME, version="0.3.0", description="Extensible multi-model AI workspace")
+app = FastAPI(title=APP_NAME, version="0.4.0", description="Extensible multi-model AI workspace")
 app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=False, allow_methods=["GET","POST"], allow_headers=["Content-Type","Authorization"])
+
+@app.on_event("startup")
+async def startup():
+    storage.init_db()
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
@@ -50,20 +60,37 @@ class ChatResponse(BaseModel):
     model: str
     provider: str
 
+class ConversationCreate(BaseModel):
+    title: str = Field(default="New chat", max_length=120)
+
+class MessageCreate(BaseModel):
+    role: str = Field(pattern="^(user|assistant|system)$")
+    content: str = Field(min_length=1, max_length=30000)
+
+class ExportRequest(BaseModel):
+    format: str = Field(pattern="^(pdf|docx|xlsx|zip)$")
+    title: str = Field(default="Lumen AI export", max_length=160)
+    text: str = Field(default="", max_length=250000)
+    rows: list[list[str]] = Field(default_factory=list, max_length=5000)
+    files: dict[str,str] = Field(default_factory=dict)
+
 TOOLS: list[dict[str, Any]] = [
  {"id":"chat","name":"Multi-model chat","status":"ready","description":"Route chat to server-configured compatible model providers."},
  {"id":"provider-router","name":"Provider router","status":"ready","description":"Choose from configured local or hosted model endpoints."},
- {"id":"web-research","name":"Web research","status":"planned","description":"Search provider and citation pipeline are not connected yet."},
- {"id":"file-workspace","name":"File workspace","status":"planned","description":"Document parsing and export adapters are planned."},
- {"id":"code-workspace","name":"Code workspace","status":"planned","description":"Requires an isolated sandbox before code execution is enabled."},
- {"id":"image-studio","name":"Image studio","status":"planned","description":"Image model/provider adapter is not connected yet."},
+ {"id":"conversation-store","name":"Chat history","status":"ready","description":"Local SQLite conversation storage for a single-server installation."},
+ {"id":"document-export","name":"PDF / DOCX / XLSX / ZIP export","status":"ready","description":"Generate documents and safe ZIP archives from supplied text and rows."},
+ {"id":"gif-maker","name":"GIF maker","status":"ready","description":"Create animated GIFs from uploaded image frames."},
+ {"id":"web-research","name":"Web research","status":"configurable","description":"Requires a trusted SearXNG JSON endpoint via SEARXNG_URL."},
+ {"id":"code-workspace","name":"Code workspace","status":"planned","description":"Code runner remains disabled until a separately isolated sandbox service is deployed."},
+ {"id":"image-studio","name":"Image studio","status":"planned","description":"Image generation/editing provider is not connected yet."},
  {"id":"video-studio","name":"Video studio","status":"planned","description":"Video services are not connected yet."},
- {"id":"android-companion","name":"Android / Termux","status":"starter","description":"Termux setup guide is included."}
+ {"id":"audio-studio","name":"Audio studio","status":"planned","description":"Speech services are not connected yet."},
+ {"id":"android-companion","name":"Android / Termux","status":"starter","description":"Termux setup guide is included; native APK is not yet built."}
 ]
 
 @app.get("/api/health")
 async def health():
-    return {"ok":True,"app":APP_NAME,"version":"0.3.0"}
+    return {"ok":True,"app":APP_NAME,"version":"0.4.0"}
 
 @app.get("/api/tools")
 async def list_tools():
@@ -75,7 +102,7 @@ async def list_providers():
 
 @app.get("/api/models")
 async def list_models():
-    return {"providers":[{"id":p["id"],"name":p["name"],"default_model":p["model"]} for p in PROVIDERS]}
+    return await list_providers()
 
 @app.post("/api/chat",response_model=ChatResponse)
 async def chat(body:ChatRequest):
@@ -101,6 +128,91 @@ async def chat(body:ChatRequest):
         raise HTTPException(502,f'Model provider returned HTTP {exc.response.status_code}. Check provider/model configuration.') from exc
     except (KeyError,IndexError,ValueError) as exc:
         raise HTTPException(502,"Unsupported response from model provider.") from exc
+
+@app.get("/api/conversations")
+async def conversations():
+    return {"conversations":storage.list_conversations()}
+
+@app.post("/api/conversations")
+async def create_conversation(body:ConversationCreate):
+    return {"id":storage.create_conversation(body.title)}
+
+@app.get("/api/conversations/{conversation_id}")
+async def read_conversation(conversation_id:int):
+    data=storage.get_conversation(conversation_id)
+    if data is None:
+        raise HTTPException(404,"Conversation not found.")
+    return data
+
+@app.post("/api/conversations/{conversation_id}/messages")
+async def append_message(conversation_id:int,body:MessageCreate):
+    try:
+        storage.add_message(conversation_id,body.role,body.content)
+    except LookupError as exc:
+        raise HTTPException(404,str(exc)) from exc
+    return {"ok":True}
+
+@app.post("/api/search")
+async def web_search(payload:dict[str,Any]):
+    query=str(payload.get("query","")).strip()
+    if not query or len(query)>400:
+        raise HTTPException(422,"Search query must be 1–400 characters.")
+    return await search_web(query,int(payload.get("limit",8)))
+
+@app.post("/api/files/export")
+async def export_file(body:ExportRequest):
+    safe_title=re.sub(r"[^A-Za-z0-9._-]+","-",body.title).strip("-")[:80] or "lumen-export"
+    if body.format=="pdf":
+        data=documents.make_pdf(body.title,body.text); filename=safe_title+".pdf"; mime="application/pdf"
+    elif body.format=="docx":
+        data=documents.make_docx(body.title,body.text); filename=safe_title+".docx"; mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    elif body.format=="xlsx":
+        data=documents.make_xlsx(body.title,body.rows); filename=safe_title+".xlsx"; mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    else:
+        if not body.files or len(body.files)>100:
+            raise HTTPException(422,"ZIP needs 1–100 text files.")
+        out=BytesIO()
+        with zipfile.ZipFile(out,"w",zipfile.ZIP_DEFLATED) as archive:
+            for name,content in body.files.items():
+                clean=Path(name).name
+                if not clean or clean in {".",".."} or len(content)>500000:
+                    raise HTTPException(422,"Invalid file name or file is too large.")
+                archive.writestr(clean,content)
+        data=out.getvalue(); filename=safe_title+".zip"; mime="application/zip"
+    return StreamingResponse(BytesIO(data),media_type=mime,headers={"Content-Disposition":f'attachment; filename="{filename}"'})
+
+@app.post("/api/media/gif")
+async def create_gif(frames:list[UploadFile]=File(...),duration_ms:int=400):
+    if len(frames)<2 or len(frames)>24:
+        raise HTTPException(422,"Upload 2–24 image frames.")
+    duration=max(80,min(int(duration_ms),2000))
+    images=[]
+    try:
+        for item in frames:
+            raw=await item.read(5*1024*1024+1)
+            if len(raw)>5*1024*1024:
+                raise HTTPException(413,"Each frame must be 5 MB or smaller.")
+            image=Image.open(BytesIO(raw))
+            image.load()
+            images.append(image.convert("RGBA"))
+    except (UnidentifiedImageError,OSError) as exc:
+        raise HTTPException(415,"One of the uploaded frames is not a supported image.") from exc
+    finally:
+        for item in frames:
+            await item.close()
+    target=images[0].size
+    if target[0]*target[1]>16_000_000:
+        raise HTTPException(413,"Image dimensions are too large.")
+    normalized=[]
+    for image in images:
+        frame=image.copy()
+        frame.thumbnail(target)
+        canvas=Image.new("RGBA",target,(255,255,255,255))
+        canvas.alpha_composite(frame,((target[0]-frame.width)//2,(target[1]-frame.height)//2))
+        normalized.append(canvas.convert("P",palette=Image.Palette.ADAPTIVE))
+    out=BytesIO()
+    normalized[0].save(out,format="GIF",save_all=True,append_images=normalized[1:],duration=duration,loop=0,optimize=True)
+    return StreamingResponse(BytesIO(out.getvalue()),media_type="image/gif",headers={"Content-Disposition":'attachment; filename="lumen-animation.gif"'})
 
 WEB_INDEX=Path(__file__).resolve().parent.parent/"frontend"/"index.html"
 @app.get("/",include_in_schema=False)
