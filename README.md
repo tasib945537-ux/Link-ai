@@ -9,7 +9,7 @@ Lumen AI is a modular, self-hostable AI workspace. Current modules include multi
 - FastAPI backend and responsive web workspace.
 - Server-configured OpenAI-compatible model providers.
 - SQLite conversation storage for a single-server/local installation.
-- PDF, DOCX, XLSX and ZIP export endpoints.
+- PDF, DOCX, XLSX and ZIP import/export endpoints, including bounded text extraction from PDF, DOCX, XLSX, TXT, Markdown, CSV and JSON.
 - GIF creation from 2–24 uploaded image frames.
 - Optional SearXNG web search adapter.
 - Coding assistant through the selected chat model (does not execute code).
@@ -33,6 +33,7 @@ See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). `docker compose up --build -d` sta
 See [docs/ANDROID.md](docs/ANDROID.md). The GitHub Actions workflow builds a debug APK artifact; it is not a Play Store release.
 
 ## Guides
+- [File import/export guide](docs/FILE-TOOLS.md)
 - [AI provider configuration](docs/AI-PROVIDERS.md)
 - [Web search setup](docs/WEB-SEARCH.md)
 - [Media providers and current status](docs/MEDIA-PROVIDERS.md)
