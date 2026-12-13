@@ -86,7 +86,8 @@ TOOLS: list[dict[str, Any]] = [
  {"id":"image-studio","name":"Image studio","status":"planned","description":"Image generation/editing provider is not connected yet."},
  {"id":"video-studio","name":"Video studio","status":"planned","description":"Video services are not connected yet."},
  {"id":"audio-studio","name":"Audio studio","status":"planned","description":"Speech services are not connected yet."},
- {"id":"android-companion","name":"Android / Termux","status":"starter","description":"Termux setup guide is included; native APK is not yet built."}
+ {"id":"android-companion","name":"Android / Termux","status":"starter","description":"Termux setup guide is included; native APK is not yet built."},
+ {"id":"integrations-hub","name":"App integrations hub","status":"starter","description":"Connector catalog and permission policy are available; OAuth/MCP connections are not active yet."}
 ]
 
 @app.get("/api/health")
@@ -96,6 +97,10 @@ async def health():
 @app.get("/api/tools")
 async def list_tools():
     return {"tools":TOOLS}
+
+@app.get("/api/integrations")
+async def list_integrations():
+    return {"integrations":[{"id":"github","name":"GitHub","category":"Developer","status":"planned","capabilities":["Repositories","Issues and pull requests","Workflow status"],"access":"Read-only first; write actions require explicit confirmation."},{"id":"dropbox","name":"Dropbox","category":"Files","status":"planned","capabilities":["Search files","Read documents","Save exports"],"access":"Only selected folders and files."},{"id":"notion","name":"Notion","category":"Workspace","status":"planned","capabilities":["Search workspace","Read pages","Create pages"],"access":"Page-level permissions; confirm writes."},{"id":"google-calendar","name":"Google Calendar","category":"Productivity","status":"planned","capabilities":["Read events","Check availability","Create events"],"access":"Confirm before creating or changing events."},{"id":"gmail","name":"Gmail","category":"Communication","status":"planned","capabilities":["Search email","Read messages","Draft replies"],"access":"Draft-only by default; sending requires confirmation."},{"id":"figma","name":"Figma","category":"Design","status":"planned","capabilities":["Read design context","Export assets","Create design drafts"],"access":"Use least-privilege file access."},{"id":"canva","name":"Canva","category":"Design","status":"planned","capabilities":["Create designs","Edit drafts","Export files"],"access":"User-approved design actions."},{"id":"mcp","name":"MCP app connections","category":"Extensibility","status":"planned","capabilities":["Connect compatible tool servers","Discover tools","Call approved tools"],"access":"Allowlisted servers only; inspect tool permissions before enabling."}]}
 
 @app.get("/api/providers")
 async def list_providers():
