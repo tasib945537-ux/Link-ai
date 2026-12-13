@@ -1,37 +1,27 @@
 # Lumen AI roadmap
 
-## Milestone 1 — foundation
-- [x] Repository and product identity
-- [x] FastAPI service and responsive web shell
-- [x] OpenAI-compatible model endpoint
-- [x] Tool availability catalogue
-- [x] Termux setup guide
-- [ ] Automated tests and CI validation
-- [ ] Verify deployment and health check
+## Implemented in repository
+- [x] Modular FastAPI and responsive web workspace
+- [x] Configurable OpenAI-compatible multi-provider chat routing
+- [x] Local SQLite conversation history API
+- [x] PDF, DOCX, XLSX and ZIP exports
+- [x] GIF maker from uploaded image frames
+- [x] SearXNG search adapter and local Docker Compose setup
+- [x] Coding assistant UI (draft/review only; no code execution)
+- [x] Android companion source and APK build workflow
+- [x] Backend tests and CI workflow
 
-## Milestone 2 — multi-model
-- Provider adapters for local Ollama-compatible and hosted OpenAI-compatible endpoints
-- Model picker, provider health checks, streaming, and conversation history
-- Per-model capability metadata and routing profiles
-
-## Milestone 3 — productivity tools
-- Web research with citations
-- PDF/document reading and export
-- ZIP creator and project file manager
-- Coding assistant with patch/diff preview
-- Sandboxed code execution in an isolated service
-- GitHub repository browsing and user-approved commits
-
-## Milestone 4 — media
-- Image generation/editing adapters
-- GIF creation from original or user-provided assets
-- Video generation/editing adapters
-- Speech-to-text and text-to-speech
-
-## Milestone 5 — clients and operations
-- Android companion app and Termux helpers
-- Authentication, roles, rate limits, and audit logs
-- Persistent database, encrypted secrets, backups, monitoring, deployment automation
+## Next implementation
+- [ ] Verify GitHub Actions test and APK build results
+- [ ] Add secure authentication and per-user data isolation
+- [ ] Add PostgreSQL storage and backup/restore for hosted deployments
+- [ ] Add PDF/DOCX/XLSX file import and text extraction
+- [ ] Add browser page reader with citations
+- [ ] Add isolated code-runner service after security review
+- [ ] Add ComfyUI image generation adapter
+- [ ] Add FFmpeg video processing workflow
+- [ ] Add Whisper-compatible transcription and TTS adapter
+- [ ] Add Android file upload/download and native sharing
 
 ## Provider reality
-There is no single reliable free endpoint for every premium model and media tool. Local open models avoid personal API keys but require capable hardware. Hosted services may have quotas and costs. The UI must label disconnected tools honestly.
+There is no single reliable free endpoint for every premium model and media tool. Local open models avoid personal API keys but require capable hardware. Hosted providers may have quotas, accounts, tokens, or costs. Disconnected tools must remain clearly labelled.
