@@ -22,6 +22,10 @@
 - [ ] Add FFmpeg video processing workflow
 - [ ] Add Whisper-compatible transcription and TTS adapter
 - [ ] Add Android file upload/download and native sharing
+- [x] Add app integrations catalog and permission policy UI (connections still planned)
+- [ ] Implement GitHub OAuth integration (read-only first, confirmed writes)
+- [ ] Implement MCP client with server allowlisting and tool permission review
+- [ ] Add Dropbox, Notion, Google Calendar, Gmail, Figma and Canva OAuth connectors
 
 ## Provider reality
 There is no single reliable free endpoint for every premium model and media tool. Local open models avoid personal API keys but require capable hardware. Hosted providers may have quotas, accounts, tokens, or costs. Disconnected tools must remain clearly labelled.
