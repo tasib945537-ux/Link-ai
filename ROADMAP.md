@@ -16,9 +16,15 @@
 - [ ] Add secure authentication and per-user data isolation
 - [ ] Add PostgreSQL storage and backup/restore for hosted deployments
 - [x] Add PDF/DOCX/XLSX/TXT/MD/CSV/JSON text extraction
+- [x] Add app integration catalog and MCP server allowlist metadata foundation
+- [ ] Implement authenticated OAuth connections and encrypted per-user token storage
+- [ ] Implement MCP Streamable HTTP client, tool discovery and user-approved calls
+- [ ] Add app-specific GitHub, Drive, Dropbox, Notion, Gmail, Calendar, Figma and Canva connectors
+- [ ] Add Activepieces automation adapter
 - [ ] Add browser page reader with citations
 - [ ] Add isolated code-runner service after security review
 - [ ] Add ComfyUI image generation adapter
+- [ ] Add InvokeAI image workflow adapter
 - [ ] Add FFmpeg video processing workflow
 - [ ] Add Whisper-compatible transcription and TTS adapter
 - [ ] Add Android file upload/download and native sharing
