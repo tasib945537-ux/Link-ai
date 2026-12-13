@@ -35,7 +35,7 @@ def test_integrations_catalog_is_available_without_secrets():
     assert response.status_code == 200
     payload = response.json()
     ids = {item["id"] for item in payload["integrations"]}
-    assert {"github", "google-drive", "dropbox", "notion", "gmail", "figma", "canva", "activepieces", "comfyui", "invokeai", "mcp"} <= ids
+    assert {"github", "google-drive", "dropbox", "notion", "gmail", "figma", "canva", "activepieces", "n8n", "browser-use", "whisper", "piper-tts", "mcp-python-sdk", "comfyui", "invokeai", "mcp"} <= ids
     assert payload["security"]["secrets_exposed"] is False
     assert payload["security"]["remote_tool_execution"] is False
 
