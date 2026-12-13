@@ -29,3 +29,30 @@ def test_homepage_is_served():
     response = client.get("/")
     assert response.status_code == 200
     assert "LUMEN" in response.text
+
+def test_integrations_catalog_is_available_without_secrets():
+    response = client.get("/api/integrations")
+    assert response.status_code == 200
+    payload = response.json()
+    ids = {item["id"] for item in payload["integrations"]}
+    assert {"github", "google-drive", "dropbox", "notion", "gmail", "figma", "canva", "activepieces", "comfyui", "invokeai", "mcp"} <= ids
+    assert payload["security"]["secrets_exposed"] is False
+    assert payload["security"]["remote_tool_execution"] is False
+
+
+def test_mcp_registry_only_returns_safe_metadata(monkeypatch):
+    import backend.integrations as integrations
+    monkeypatch.setenv("MCP_SERVERS_JSON", '[{"id":"demo","name":"Demo server","url":"https://mcp.example.com/mcp","transport":"streamable-http","headers":{"Authorization":"secret"}}]')
+    result = integrations.list_integrations()
+    assert result["mcp_servers"] == [{"id":"demo","name":"Demo server","endpoint_host":"mcp.example.com","status":"configured","transport":"streamable-http"}]
+
+
+def test_mcp_registry_rejects_non_https_and_loopback(monkeypatch):
+    import backend.integrations as integrations
+    monkeypatch.setenv("MCP_SERVERS_JSON", '[{"id":"bad","name":"Bad","url":"http://example.com/mcp"}]')
+    import pytest
+    with pytest.raises(RuntimeError):
+        integrations.list_integrations()
+    monkeypatch.setenv("MCP_SERVERS_JSON", '[{"id":"bad","name":"Bad","url":"https://127.0.0.1/mcp"}]')
+    with pytest.raises(RuntimeError):
+        integrations.list_integrations()
