@@ -41,6 +41,7 @@ See [docs/ANDROID.md](docs/ANDROID.md). The GitHub Actions workflow builds a deb
 - [Architecture](docs/ARCHITECTURE.md)
 - [Feature matrix](docs/FEATURE-MATRIX.md)
 - [Termux setup](docs/TERMUX.md)
+- [App integrations and MCP connection plan](docs/INTEGRATIONS.md)
 - [Roadmap](ROADMAP.md)
 
 ## Not yet connected
