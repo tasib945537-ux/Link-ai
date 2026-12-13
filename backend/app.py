@@ -88,7 +88,7 @@ TOOLS: list[dict[str, Any]] = [
  {"id":"video-studio","name":"Video studio","status":"planned","description":"Video services are not connected yet."},
  {"id":"audio-studio","name":"Audio studio","status":"planned","description":"Speech services are not connected yet."},
  {"id":"android-companion","name":"Android / Termux","status":"starter","description":"Termux setup guide is included; native APK is not yet built."},
- {"id":"integrations-hub","name":"App integrations hub","status":"starter","description":"Connector catalog and permission policy are available; OAuth/MCP connections are not active yet."}
+ {"id":"integrations-hub","name":"App integrations hub","status":"foundation","description":"Integration catalog and HTTPS MCP allowlist metadata are available; OAuth and remote tool execution are not active yet."}
 ]
 
 @app.get("/api/health")
