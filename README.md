@@ -45,6 +45,7 @@ See [docs/ANDROID.md](docs/ANDROID.md). The GitHub Actions workflow builds a deb
 - [App integrations and MCP connection plan](docs/INTEGRATIONS.md)
 - [Roadmap](ROADMAP.md)
 - [App integrations and MCP](docs/INTEGRATIONS.md)
+- [Open-source components reviewed](docs/OPEN_SOURCE_COMPONENTS.md)
 - [Connector security checklist](docs/CONNECTOR_SECURITY.md)
 
 ## Not yet connected
