@@ -4,7 +4,7 @@
 - [x] Modular FastAPI and responsive web workspace
 - [x] Configurable OpenAI-compatible multi-provider chat routing
 - [x] Local SQLite conversation history API
-- [x] PDF, DOCX, XLSX and ZIP exports
+- [x] PDF, DOCX, XLSX and ZIP import/export
 - [x] GIF maker from uploaded image frames
 - [x] SearXNG search adapter and local Docker Compose setup
 - [x] Coding assistant UI (draft/review only; no code execution)
@@ -15,7 +15,7 @@
 - [ ] Verify GitHub Actions test and APK build results
 - [ ] Add secure authentication and per-user data isolation
 - [ ] Add PostgreSQL storage and backup/restore for hosted deployments
-- [ ] Add PDF/DOCX/XLSX file import and text extraction
+- [x] Add PDF/DOCX/XLSX/TXT/MD/CSV/JSON text extraction
 - [ ] Add browser page reader with citations
 - [ ] Add isolated code-runner service after security review
 - [ ] Add ComfyUI image generation adapter
