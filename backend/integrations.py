@@ -28,6 +28,11 @@ CATALOG: list[dict[str, Any]] = [
     {"id":"whisper","name":"Whisper-compatible STT","category":"Audio","description":"Speech-to-text through a configured local or remote service.","capabilities":["audio.transcribe"],"auth":"self_hosted_or_provider","status":"planned"},
     {"id":"tts","name":"Text to Speech","category":"Audio","description":"Generate speech through a configured TTS service.","capabilities":["audio.synthesize"],"auth":"self_hosted_or_provider","status":"planned"},
     {"id":"browser","name":"Browser automation","category":"Research","description":"Read public pages and run approved browser workflows.","capabilities":["web.read","web.search"],"auth":"self_hosted","status":"planned"},
+    {"id":"n8n","name":"n8n","category":"Automation","description":"Self-hosted workflow automation with many app integrations; review its fair-code license before deployment.","capabilities":["workflows.list","workflows.trigger"],"auth":"self_hosted","status":"planned"},
+    {"id":"browser-use","name":"Browser Use","category":"Research","description":"Browser automation adapter for approved public browsing tasks; isolate browser sessions.","capabilities":["browser.navigate","browser.extract"],"auth":"self_hosted","status":"planned"},
+    {"id":"whisper","name":"OpenAI Whisper","category":"Audio","description":"Open-source speech recognition for transcription; requires compute and model files.","capabilities":["audio.transcribe"],"auth":"self_hosted","status":"planned"},
+    {"id":"piper-tts","name":"Piper TTS","category":"Audio","description":"Local neural text-to-speech; review GPL-3.0 and voice-model licenses.","capabilities":["audio.synthesize"],"auth":"self_hosted","status":"planned"},
+    {"id":"mcp-python-sdk","name":"MCP Python SDK","category":"Developer","description":"Official Python SDK foundation for MCP clients and servers.","capabilities":["mcp.client","mcp.server"],"auth":"library","status":"planned"},
     {"id":"mcp","name":"MCP servers","category":"Extensibility","description":"Discover and call approved tools from explicitly allowlisted MCP servers.","capabilities":["mcp.tools.list","mcp.tools.call"],"auth":"per_server","status":"foundation"},
 ]
 
