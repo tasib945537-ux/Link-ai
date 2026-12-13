@@ -28,7 +28,7 @@ class MainActivity : Activity() {
             setPadding(4, 8, 4, 10)
         }
         address = EditText(this).apply {
-            singleLine = true
+            setSingleLine(true)
             hint = "Your Lumen server URL"
             setText(prefs.getString("server_url", "http://127.0.0.1:8000"))
             textSize = 14f
