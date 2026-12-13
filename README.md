@@ -1,21 +1,22 @@
 # Lumen AI — Master Multi-AI
 
-**Repository:** Link-ai · **Product:** Lumen AI  
+**Repository:** [Link-ai](https://github.com/tasib945537-ux/Link-ai) · **Product:** Lumen AI  
 **Tagline:** One workspace. Many models. More ways to build.
 
-Lumen AI is an extensible, self-hostable multi-model AI workspace. This first milestone includes a web chat, a provider endpoint, a capability catalogue, and Termux setup guidance. It is a foundation—not a claim that every planned service is already connected.
+Lumen AI is a modular, self-hostable AI workspace. Current modules include multi-provider chat routing, local SQLite chat history, PDF/DOCX/XLSX/ZIP exports, GIF assembly from user-supplied image frames, configurable SearXNG search, and a lightweight Android companion client.
 
-## Included in this foundation
-- FastAPI backend with health, model, tool, and chat endpoints.
-- OpenAI-compatible local model connection (local inference can work without a personal API key).
-- Responsive web interface.
-- Explicit tool availability labels.
-- Render starter configuration and GitHub Actions tests.
-- Termux setup instructions.
+## Current capabilities
+- FastAPI backend and responsive web workspace.
+- Server-configured OpenAI-compatible model providers.
+- SQLite conversation storage for a single-server/local installation.
+- PDF, DOCX, XLSX and ZIP export endpoints.
+- GIF creation from 2–24 uploaded image frames.
+- Optional SearXNG web search adapter.
+- Coding assistant through the selected chat model (does not execute code).
+- Android WebView companion source and APK workflow.
+- Docker Compose starter for local API + SearXNG.
 
-## Run locally
-Requires Python 3.11+ and a running OpenAI-compatible model endpoint.
-
+## Run locally (Python 3.11+)
 ```bash
 python -m venv .venv
 # Termux/Linux/macOS: source .venv/bin/activate
@@ -23,20 +24,29 @@ pip install -r backend/requirements.txt
 cp .env.example .env
 uvicorn backend.app:app --host 127.0.0.1 --port 8000
 ```
-Open http://127.0.0.1:8000. Set `MODEL_BASE_URL` and `MODEL_NAME` in `.env` to match your model server.
+Open http://127.0.0.1:8000. Configure `MODEL_BASE_URL` and `MODEL_NAME` for a reachable model server. Set `SEARXNG_URL` to a trusted SearXNG JSON endpoint to enable search.
 
-## Termux
-See [docs/TERMUX.md](docs/TERMUX.md). The scripts only prepare the project environment and run the development server. They do not root the phone or execute arbitrary user-supplied commands.
+## Docker Compose
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). `docker compose up --build -d` starts the API and a private SearXNG service for local development.
 
-## Roadmap
-See [ROADMAP.md](ROADMAP.md) for multi-provider routing, web research, document tools, safe coding workspace, GitHub integration, image/video/GIF adapters, and Android client plans.
+## Android companion
+See [docs/ANDROID.md](docs/ANDROID.md). The GitHub Actions workflow builds a debug APK artifact; it is not a Play Store release.
 
-## Important limitations
-- No model weights are included.
-- Local inference requires compatible hardware; hosted inference may have quotas or costs.
-- Search, media generation, speech, and external services need separate providers and permissions.
-- Never commit API keys or expose an unauthenticated model endpoint publicly.
-- Authentication, persistent storage, rate limits, sandboxing, and production hardening are not complete yet.
+## Guides
+- [AI provider configuration](docs/AI-PROVIDERS.md)
+- [Web search setup](docs/WEB-SEARCH.md)
+- [Media providers and current status](docs/MEDIA-PROVIDERS.md)
+- [Coding workspace and sandbox security](docs/CODE-WORKSPACE.md)
+- [Architecture](docs/ARCHITECTURE.md)
+- [Feature matrix](docs/FEATURE-MATRIX.md)
+- [Termux setup](docs/TERMUX.md)
+- [Roadmap](ROADMAP.md)
+
+## Not yet connected
+Image generation/editing, video generation/editing, speech-to-text, text-to-speech, and an isolated code execution sandbox still need separate providers/services. The code assistant drafts/reviews code but never executes it. Authentication, multi-user access isolation, production storage, quotas, and public-deployment hardening are also not complete.
+
+## Important
+No model weights are included. Local inference requires capable hardware; hosted providers may require accounts, tokens, quotas, or payment. Never commit API keys. Do not expose this development service publicly without authentication and security review.
 
 ## License
 MIT — see [LICENSE](LICENSE).
