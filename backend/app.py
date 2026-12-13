@@ -160,6 +160,12 @@ async def web_search(payload:dict[str,Any]):
         raise HTTPException(422,"Search query must be 1–400 characters.")
     return await search_web(query,int(payload.get("limit",8)))
 
+@app.post("/api/files/read")
+async def read_file(file:UploadFile=File(...)):
+    raw=await file.read(10*1024*1024+1)
+    await file.close()
+    return extract_document(file.filename or "upload.bin",raw)
+
 @app.post("/api/files/export")
 async def export_file(body:ExportRequest):
     safe_title=re.sub(r"[^A-Za-z0-9._-]+","-",body.title).strip("-")[:80] or "lumen-export"
