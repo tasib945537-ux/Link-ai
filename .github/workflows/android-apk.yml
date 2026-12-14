@@ -34,3 +34,42 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
+      - name: Prepare protected release signing key
+        if: ${{ secrets.LUMEN_RELEASE_KEYSTORE_BASE64 != '' && secrets.LUMEN_RELEASE_KEY_ALIAS != '' && secrets.LUMEN_RELEASE_KEYSTORE_PASSWORD != '' && secrets.LUMEN_RELEASE_KEY_PASSWORD != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.LUMEN_RELEASE_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.LUMEN_RELEASE_KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.LUMEN_RELEASE_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.LUMEN_RELEASE_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/lumen-release.jks"
+          echo "LUMEN_KEYSTORE_PATH=$RUNNER_TEMP/lumen-release.jks" >> "$GITHUB_ENV"
+          echo "LUMEN_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "LUMEN_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "LUMEN_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        if: ${{ env.LUMEN_KEYSTORE_PATH != '' }}
+        working-directory: android
+        run: gradle --no-daemon assembleRelease
+      - name: Upload signed release APK
+        if: ${{ env.LUMEN_KEYSTORE_PATH != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: Lumen-AI-Android-release-signed
+          path: android/app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Generate APK checksums
+        run: |
+          sha256sum android/app/build/outputs/apk/debug/app-debug.apk | tee android/app/build/outputs/apk/debug/SHA256SUMS.txt
+          if [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            sha256sum android/app/build/outputs/apk/release/app-release.apk | tee android/app/build/outputs/apk/release/SHA256SUMS.txt
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lumen-AI-APK-checksums
+          path: |
+            android/app/build/outputs/apk/debug/SHA256SUMS.txt
+            android/app/build/outputs/apk/release/SHA256SUMS.txt
+          if-no-files-found: warn
+          retention-days: 30
