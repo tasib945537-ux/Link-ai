@@ -14,7 +14,7 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 
-class MainActivity : Activity() {
+class MainActivity : Activity() {\n    private val defaultServerUrl = "https://lumen-ai-web-58i2.onrender.com"
     private lateinit var address: EditText
     private lateinit var browser: WebView
     private lateinit var status: TextView
@@ -31,9 +31,9 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getSharedPreferences("lumen", MODE_PRIVATE)
-        val saved = prefs.getString("server_url", "") ?: ""
+        val saved = prefs.getString("server_url", defaultServerUrl) ?: defaultServerUrl
         val safeSaved = if (validServerUrl(saved)) saved else ""
-        if (saved != safeSaved) prefs.edit().remove("server_url").apply()
+        if (saved != safeSaved) prefs.edit().putString("server_url", defaultServerUrl).apply()
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -68,7 +68,7 @@ class MainActivity : Activity() {
         }
         status = TextView(this).apply {
             text = if (safeSaved.isBlank()) {
-                "No server connected. Deploy/start the Lumen AI backend, then enter its HTTPS URL above."
+                "Lumen AI web server is ready to connect. Tap Connect to open the hosted workspace."
             } else {
                 "Saved server: $safeSaved"
             }
