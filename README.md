@@ -14,7 +14,7 @@ Lumen AI is a modular, self-hostable AI workspace. Current modules include multi
 - Optional SearXNG web search adapter.
 - App integration catalog and secure MCP server metadata allowlist (OAuth and remote tool execution are not active yet).
 - Coding assistant through the selected chat model (does not execute code).
-- Android WebView companion source and APK workflow.
+- Android HTTPS WebView companion (server URL required) and debug APK workflow.
 - Docker Compose starter for local API + SearXNG.
 
 ## Run locally (Python 3.11+)
