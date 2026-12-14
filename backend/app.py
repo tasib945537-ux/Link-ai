@@ -21,12 +21,13 @@ APP_NAME = "Lumen AI"
 DEFAULT_BASE = os.getenv("MODEL_BASE_URL", "http://127.0.0.1:11434/v1").rstrip("/")
 DEFAULT_MODEL = os.getenv("MODEL_NAME", "qwen2.5:3b")
 DEFAULT_KEY = os.getenv("MODEL_API_KEY", "local-only")
+HOSTED_RUNTIME = bool(os.getenv("RENDER") or os.getenv("RENDER_SERVICE_ID"))
 ORIGINS = [x.strip() for x in os.getenv("ALLOWED_ORIGINS", "http://127.0.0.1:8000").split(",") if x.strip()]
 
 def load_providers() -> list[dict[str, str]]:
     raw = os.getenv("PROVIDERS_JSON", "").strip()
     if not raw:
-        return [{"id":"local","name":"Local model server","base_url":DEFAULT_BASE,"model":DEFAULT_MODEL,"api_key":DEFAULT_KEY}]
+        return [{"id":"local","name":"Local model server","base_url":DEFAULT_BASE,"model":DEFAULT_MODEL,"api_key":DEFAULT_KEY,"available":not HOSTED_RUNTIME}]
     try:
         items = json.loads(raw)
         if not isinstance(items, list) or not items:
@@ -38,13 +39,13 @@ def load_providers() -> list[dict[str, str]]:
             pid, name, base, model = (str(item.get(k, "")).strip() for k in ("id","name","base_url","model"))
             if not pid or not name or not base.startswith(("http://","https://")) or not model:
                 raise ValueError("Provider requires id, name, http(s) base_url, and model")
-            providers.append({"id":pid,"name":name,"base_url":base.rstrip("/"),"model":model,"api_key":str(item.get("api_key","local-only"))})
+            providers.append({"id":pid,"name":name,"base_url":base.rstrip("/"),"model":model,"api_key":str(item.get("api_key","local-only")),"available":True})
         return providers
     except (json.JSONDecodeError, ValueError) as exc:
         raise RuntimeError(f"Invalid PROVIDERS_JSON: {exc}") from exc
 
 PROVIDERS = load_providers()
-app = FastAPI(title=APP_NAME, version="0.5.0", description="Extensible multi-model AI workspace")
+app = FastAPI(title=APP_NAME, version="0.5.1", description="Extensible multi-model AI workspace")
 app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=False, allow_methods=["GET","POST"], allow_headers=["Content-Type","Authorization"])
 
 @app.on_event("startup")
@@ -77,8 +78,8 @@ class ExportRequest(BaseModel):
     files: dict[str,str] = Field(default_factory=dict)
 
 TOOLS: list[dict[str, Any]] = [
- {"id":"chat","name":"Multi-model chat","status":"ready","description":"Route chat to server-configured compatible model providers."},
- {"id":"provider-router","name":"Provider router","status":"ready","description":"Choose from configured local or hosted model endpoints."},
+ {"id":"chat","name":"Multi-model chat","status":"configurable","description":"Needs a reachable model provider; none is connected to this hosted instance yet."},
+ {"id":"provider-router","name":"Provider router","status":"configurable","description":"Supports OpenAI-compatible endpoints when configured."},
  {"id":"conversation-store","name":"Chat history","status":"ready","description":"Local SQLite conversation storage for a single-server installation."},
  {"id":"document-tools","name":"PDF / DOCX / XLSX / ZIP import and export","status":"ready","description":"Extract text from common documents and generate downloadable exports."},
  {"id":"gif-maker","name":"GIF maker","status":"ready","description":"Create animated GIFs from uploaded image frames."},
@@ -93,7 +94,7 @@ TOOLS: list[dict[str, Any]] = [
 
 @app.get("/api/health")
 async def health():
-    return {"ok":True,"app":APP_NAME,"version":"0.5.0"}
+    return {"ok":True,"app":APP_NAME,"version":"0.5.1","ai_ready":any(p.get("available",False) for p in PROVIDERS),"provider_count":sum(1 for p in PROVIDERS if p.get("available",False)),"message":None if any(p.get("available",False) for p in PROVIDERS) else "No AI model endpoint is connected. Configure a hosted provider or connect a reachable self-hosted model."}
 
 @app.get("/api/tools")
 async def list_tools():
@@ -109,7 +110,7 @@ async def get_integrations():
 
 @app.get("/api/providers")
 async def list_providers():
-    return {"providers":[{"id":p["id"],"name":p["name"],"default_model":p["model"]} for p in PROVIDERS]}
+    return {"providers":[{"id":p["id"],"name":p["name"],"default_model":p["model"],"available":p.get("available",True)} for p in PROVIDERS]}
 
 @app.get("/api/models")
 async def list_models():
@@ -120,6 +121,8 @@ async def chat(body:ChatRequest):
     provider=next((p for p in PROVIDERS if p["id"]==body.provider_id),None)
     if provider is None:
         raise HTTPException(404,"Unknown provider. Choose one from /api/providers.")
+    if not provider.get("available", True):
+        raise HTTPException(503,"No AI model is connected to this hosted Lumen AI server yet. A reachable model endpoint must be configured before chat can work.")
     model=body.model or provider["model"]
     messages=([{"role":"system","content":body.system}] if body.system else [])+[{"role":"user","content":body.message}]
     try:
