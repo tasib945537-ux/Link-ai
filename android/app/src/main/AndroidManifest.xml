@@ -4,6 +4,8 @@
     <application
         android:allowBackup="false"
         android:label="Lumen AI"
+        android:icon="@drawable/lumen_logo"
+        android:roundIcon="@drawable/lumen_logo"
         android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="false">
         <activity
