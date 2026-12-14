@@ -14,7 +14,8 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 
-class MainActivity : Activity() {\n    private val defaultServerUrl = "https://lumen-ai-web-58i2.onrender.com"
+class MainActivity : Activity() {
+    private val defaultServerUrl = "https://lumen-ai-web-58i2.onrender.com"
     private lateinit var address: EditText
     private lateinit var browser: WebView
     private lateinit var status: TextView
