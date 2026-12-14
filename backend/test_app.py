@@ -7,6 +7,8 @@ def test_health():
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json()["app"] == "Lumen AI"
+    assert "ai_ready" in response.json()
+    assert "provider_count" in response.json()
 
 def test_tools_have_explicit_status():
     response = client.get("/api/tools")
@@ -56,3 +58,13 @@ def test_mcp_registry_rejects_non_https_and_loopback(monkeypatch):
     monkeypatch.setenv("MCP_SERVERS_JSON", '[{"id":"bad","name":"Bad","url":"https://127.0.0.1/mcp"}]')
     with pytest.raises(RuntimeError):
         integrations.list_integrations()
+
+
+def test_unavailable_hosted_provider_returns_clear_error(monkeypatch):
+    import backend.app as module
+    original = module.PROVIDERS[0].get("available", True)
+    monkeypatch.setitem(module.PROVIDERS[0], "available", False)
+    response = client.post("/api/chat", json={"message":"hello","provider_id":module.PROVIDERS[0]["id"]})
+    assert response.status_code == 503
+    assert "No AI model is connected" in response.json()["detail"]
+    monkeypatch.setitem(module.PROVIDERS[0], "available", original)
