@@ -43,6 +43,11 @@ def test_integrations_catalog_is_available_without_secrets():
     assert {"github", "google-drive", "dropbox", "notion", "gmail", "figma", "canva", "activepieces", "n8n", "browser-use", "whisper", "piper-tts", "mcp-python-sdk", "comfyui", "invokeai", "mcp"} <= ids
     assert payload["security"]["secrets_exposed"] is False
     assert payload["security"]["remote_tool_execution"] is False
+    assert payload["security"]["oauth_runtime_enabled"] is False
+    assert payload["security"]["user_authentication_enabled"] is False
+    assert payload["security"]["per_user_isolation_enabled"] is False
+    assert payload["security"]["writes_require_confirmation"] is True
+    assert len(payload["security"]["activation_blockers"]) >= 3
 
 
 def test_mcp_registry_only_returns_safe_metadata(monkeypatch):
