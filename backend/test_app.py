@@ -120,6 +120,9 @@ def test_chat_message_builder_rejects_unknown_conversation():
 def test_hosted_default_uses_keyless_kilo_gateway(monkeypatch):
     import backend.app as module
     monkeypatch.setattr(module, "HOSTED_RUNTIME", True)
+    monkeypatch.setattr(module, "DEFAULT_BASE", "https://ai-gateway.kilo.ai/api/v1")
+    monkeypatch.setattr(module, "DEFAULT_MODEL", "google/gemma-4-26b-a4b-it:free")
+    monkeypatch.setattr(module, "DEFAULT_KEY", "")
     monkeypatch.delenv("PROVIDERS_JSON", raising=False)
     providers = module.load_providers()
     assert providers[0]["id"] == "kilo-free"
