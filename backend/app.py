@@ -66,18 +66,20 @@ async def refresh_provider_catalog() -> None:
         if _catalog_last_refresh and time.monotonic() - _catalog_last_refresh < 45:
             return
         for provider in PROVIDERS:
-        if not provider.get("dynamic_free_catalog"):
-            continue
+            if not provider.get("dynamic_free_catalog"):
+                continue
             try:
                 async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=False) as client:
                     response = await client.get("https://ai-gateway.kilo.ai/api/v1/models")
                     response.raise_for_status()
                     payload = response.json()
                 entries = payload.get("data", []) if isinstance(payload, dict) else []
-                free_models = []
-                for item in entries:
-                    if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"].endswith(":free"):
-                        free_models.append(item["id"])
+                free_models = [
+                    item["id"] for item in entries
+                    if isinstance(item, dict)
+                    and isinstance(item.get("id"), str)
+                    and item["id"].endswith(":free")
+                ]
                 if free_models:
                     preferred = next((m for m in free_models if "gemma" in m.lower()), free_models[0])
                     provider["models"] = sorted(set(free_models))
