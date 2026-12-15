@@ -45,7 +45,7 @@ def load_providers() -> list[dict[str, str]]:
         raise RuntimeError(f"Invalid PROVIDERS_JSON: {exc}") from exc
 
 PROVIDERS = load_providers()
-app = FastAPI(title=APP_NAME, version="0.5.1", description="Extensible multi-model AI workspace")
+app = FastAPI(title=APP_NAME, version="0.6.0", description="Extensible multi-model AI workspace")
 app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=False, allow_methods=["GET","POST"], allow_headers=["Content-Type","Authorization"])
 
 @app.on_event("startup")
@@ -63,6 +63,25 @@ class ChatResponse(BaseModel):
     reply: str
     model: str
     provider: str
+
+def build_chat_messages(body: ChatRequest) -> list[dict[str, str]]:
+    messages = ([{"role": "system", "content": body.system}] if body.system else [])
+    if body.conversation_id is not None:
+        conversation = storage.get_conversation(body.conversation_id)
+        if conversation is None:
+            raise HTTPException(404, "Conversation not found.")
+        history = conversation["messages"][-24:]
+        messages.extend(
+            {"role": item["role"], "content": item["content"]}
+            for item in history
+            if item["role"] in {"user", "assistant", "system"}
+        )
+        if not history or history[-1]["role"] != "user" or history[-1]["content"] != body.message:
+            messages.append({"role": "user", "content": body.message})
+    else:
+        messages.append({"role": "user", "content": body.message})
+    return messages
+
 
 class ConversationCreate(BaseModel):
     title: str = Field(default="New chat", max_length=120)
@@ -95,7 +114,7 @@ TOOLS: list[dict[str, Any]] = [
 
 @app.get("/api/health")
 async def health():
-    return {"ok":True,"app":APP_NAME,"version":"0.5.1","ai_ready":any(p.get("available",False) for p in PROVIDERS),"provider_count":sum(1 for p in PROVIDERS if p.get("available",False)),"message":None if any(p.get("available",False) for p in PROVIDERS) else "No AI model endpoint is connected. Configure a hosted provider or connect a reachable self-hosted model."}
+    return {"ok":True,"app":APP_NAME,"version":"0.6.0","ai_ready":any(p.get("available",False) for p in PROVIDERS),"provider_count":sum(1 for p in PROVIDERS if p.get("available",False)),"message":None if any(p.get("available",False) for p in PROVIDERS) else "No AI model endpoint is connected. Configure a hosted provider or connect a reachable self-hosted model."}
 
 @app.get("/api/tools")
 async def list_tools():
@@ -125,18 +144,7 @@ async def chat(body:ChatRequest):
     if not provider.get("available", True):
         raise HTTPException(503,"No AI model is connected to this hosted Lumen AI server yet. A reachable model endpoint must be configured before chat can work.")
     model=body.model or provider["model"]
-    messages=([{"role":"system","content":body.system}] if body.system else [])
-    if body.conversation_id is not None:
-        conversation=storage.get_conversation(body.conversation_id)
-        if conversation is None:
-            raise HTTPException(404,"Conversation not found.")
-        # Include recent turns so follow-up questions retain their context.
-        history=conversation["messages"][-24:]
-        messages.extend({"role":m["role"],"content":m["content"]} for m in history if m["role"] in {"user","assistant","system"})
-        if not history or history[-1]["role"] != "user" or history[-1]["content"] != body.message:
-            messages.append({"role":"user","content":body.message})
-    else:
-        messages.append({"role":"user","content":body.message})
+    messages=build_chat_messages(body)
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(90.0,connect=8.0)) as client:
             response=await client.post(f'{provider["base_url"]}/chat/completions',
