@@ -34,3 +34,10 @@ The web UI and API expose a catalog with all connectors marked `planned`. This i
 - [GitHub REST API](https://docs.github.com/en/rest) — repository and workflow operations.
 - [Dropbox API](https://www.dropbox.com/developers/documentation/http/overview) — file access.
 - [Notion API](https://developers.notion.com/) — workspace pages.
+
+
+## Conversation database configuration
+
+The conversation store supports SQLite for local development and PostgreSQL for hosted deployments. Set the Render environment variable `DATABASE_URL` to a dedicated PostgreSQL connection URL to activate PostgreSQL; the application creates the required conversation and message tables at startup. Keep the URL private and use a database dedicated to Lumen AI. Do not point this setting at another app's database. If `DATABASE_URL` is absent, the app uses the local SQLite file at `LUMEN_DB_PATH` (default: `data/lumen.sqlite3`).
+
+The repository change adds PostgreSQL support but does not provision a database or migrate existing SQLite records. Before production use, provision a separate database, add its private URL in Render, deploy, then export/import or run a planned migration for any existing conversation history. Render's ephemeral filesystem does not provide durable SQLite storage across replacement/redeploys.
