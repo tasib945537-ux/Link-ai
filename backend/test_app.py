@@ -119,7 +119,7 @@ def test_chat_message_builder_rejects_unknown_conversation():
 
 def test_hosted_default_uses_keyless_kilo_gateway(monkeypatch):
     import backend.app as module
-    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.setattr(module, "HOSTED_RUNTIME", True)
     monkeypatch.delenv("PROVIDERS_JSON", raising=False)
     providers = module.load_providers()
     assert providers[0]["id"] == "kilo-free"
