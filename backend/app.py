@@ -1,5 +1,6 @@
 from __future__ import annotations
 import asyncio
+import ipaddress
 import json
 import os
 import time
@@ -382,8 +383,15 @@ async def browser_read(body: BrowserReadRequest):
     parsed=urlparse(body.url)
     if parsed.scheme!="https" or not parsed.hostname or parsed.username or parsed.password or parsed.port not in (None,443):
         raise HTTPException(422,"Only public HTTPS page URLs on the standard port are accepted.")
-    if parsed.hostname.lower() in {"localhost","localhost.localdomain"} or parsed.hostname.lower().endswith((".local",".internal")):
+    host=parsed.hostname.lower()
+    if host in {"localhost","localhost.localdomain"} or host.endswith((".local",".internal")):
         raise HTTPException(422,"Private or local destinations are not allowed.")
+    try:
+        address=ipaddress.ip_address(host)
+        if not address.is_global:
+            raise HTTPException(422,"Private or local IP destinations are not allowed.")
+    except ValueError:
+        pass
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(45.0,connect=8.0),follow_redirects=False) as client:
             response=await client.post(base+"/v1/scrape",headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
