@@ -54,3 +54,10 @@ The Tools & files page includes JSON chat backup and restore. The endpoints are 
 - The token is never included in API responses. Do not commit it or share the backup file publicly.
 
 If the token is not configured, backup endpoints stay disabled. This token protects backup operations only; it does not yet provide full user login or per-user isolation for the entire application.
+
+
+## Step 3 connector readiness update
+
+The API now reports explicit security readiness flags and activation blockers, and the Apps & connections page displays them. The catalog is still metadata only: no listed service is connected by virtue of appearing in the catalog.
+
+Live OAuth/MCP activation is intentionally blocked until Lumen has user sign-in, per-user connection isolation, OAuth authorization-code + PKCE with state validation, encrypted token storage, disconnect/revocation, and outbound MCP DNS/IP validation. These controls must be implemented and tested before any connector can be enabled. Client IDs and secrets, where required, belong in private server environment variables and must never be pasted into chat or committed to Git.
