@@ -115,3 +115,42 @@ def test_chat_message_builder_rejects_unknown_conversation():
             conversation_id=999999999
         ))
     assert error.value.status_code == 404
+
+
+def test_hosted_default_uses_keyless_kilo_gateway(monkeypatch):
+    import backend.app as module
+    monkeypatch.setenv("RENDER", "true")
+    monkeypatch.delenv("PROVIDERS_JSON", raising=False)
+    providers = module.load_providers()
+    assert providers[0]["id"] == "kilo-free"
+    assert providers[0]["base_url"] == "https://ai-gateway.kilo.ai/api/v1"
+    assert providers[0]["api_key"] == ""
+    assert providers[0]["dynamic_free_catalog"] is True
+
+
+def test_dynamic_provider_catalog_only_accepts_free_models(monkeypatch):
+    import asyncio
+    import backend.app as module
+
+    class FakeResponse:
+        def raise_for_status(self): pass
+        def json(self):
+            return {"data": [
+                {"id": "google/gemma-free:free"},
+                {"id": "openai/paid-model", "pricing": {"prompt": "0.00001", "completion": "0.00002"}},
+                {"id": "meta/free-model", "pricing": {"prompt": "0", "completion": "0"}}
+            ]}
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *args): pass
+        async def get(self, url): return FakeResponse()
+
+    monkeypatch.setattr(module.httpx, "AsyncClient", FakeClient)
+    provider = {"dynamic_free_catalog": True, "available": False, "models": []}
+    monkeypatch.setattr(module, "PROVIDERS", [provider])
+    asyncio.run(module.refresh_provider_catalog())
+    assert provider["available"] is True
+    assert set(provider["models"]) == {"google/gemma-free:free", "meta/free-model"}
+    assert "openai/paid-model" not in provider["models"]
