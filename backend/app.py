@@ -18,16 +18,25 @@ from backend.file_reader import extract_document
 from backend.integrations import list_integrations as integration_catalog
 
 APP_NAME = "Lumen AI"
-DEFAULT_BASE = os.getenv("MODEL_BASE_URL", "http://127.0.0.1:11434/v1").rstrip("/")
-DEFAULT_MODEL = os.getenv("MODEL_NAME", "qwen2.5:3b")
-DEFAULT_KEY = os.getenv("MODEL_API_KEY", "local-only")
 HOSTED_RUNTIME = bool(os.getenv("RENDER") or os.getenv("RENDER_SERVICE_ID"))
+DEFAULT_BASE = os.getenv("MODEL_BASE_URL", "https://ai-gateway.kilo.ai/api/v1" if HOSTED_RUNTIME else "http://127.0.0.1:11434/v1").rstrip("/")
+DEFAULT_MODEL = os.getenv("MODEL_NAME", "google/gemma-4-26b-a4b-it:free" if HOSTED_RUNTIME else "qwen2.5:3b")
+DEFAULT_KEY = os.getenv("MODEL_API_KEY", "" if HOSTED_RUNTIME else "local-only")
 ORIGINS = [x.strip() for x in os.getenv("ALLOWED_ORIGINS", "http://127.0.0.1:8000").split(",") if x.strip()]
 
 def load_providers() -> list[dict[str, str]]:
     raw = os.getenv("PROVIDERS_JSON", "").strip()
     if not raw:
-        return [{"id":"local","name":"Local model server","base_url":DEFAULT_BASE,"model":DEFAULT_MODEL,"api_key":DEFAULT_KEY,"available":not HOSTED_RUNTIME}]
+        return [{
+            "id": "kilo-free" if HOSTED_RUNTIME else "local",
+            "name": "Kilo AI Gateway · Free models" if HOSTED_RUNTIME else "Local model server",
+            "base_url": DEFAULT_BASE,
+            "model": DEFAULT_MODEL,
+            "api_key": DEFAULT_KEY,
+            "available": not HOSTED_RUNTIME,
+            "dynamic_free_catalog": HOSTED_RUNTIME,
+            "models": [],
+        }]
     try:
         items = json.loads(raw)
         if not isinstance(items, list) or not items:
@@ -45,7 +54,48 @@ def load_providers() -> list[dict[str, str]]:
         raise RuntimeError(f"Invalid PROVIDERS_JSON: {exc}") from exc
 
 PROVIDERS = load_providers()
-app = FastAPI(title=APP_NAME, version="0.6.0", description="Extensible multi-model AI workspace")
+
+async def refresh_provider_catalog() -> None:
+    """Discover currently free Kilo models; never expose paid models to anonymous users."""
+    for provider in PROVIDERS:
+        if not provider.get("dynamic_free_catalog"):
+            continue
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=4.0), follow_redirects=False) as client:
+                response = await client.get("https://ai-gateway.kilo.ai/api/v1/models")
+                response.raise_for_status()
+                payload = response.json()
+            entries = payload.get("data", []) if isinstance(payload, dict) else []
+            free_models = []
+            for item in entries:
+                if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                    continue
+                model_id = item["id"]
+                pricing = item.get("pricing") or {}
+                prompt_price = pricing.get("prompt")
+                completion_price = pricing.get("completion")
+                is_free = model_id.endswith(":free") or (
+                    prompt_price is not None and completion_price is not None
+                    and float(prompt_price) == 0 and float(completion_price) == 0
+                )
+                if is_free:
+                    free_models.append(model_id)
+            if free_models:
+                preferred = next((m for m in free_models if "gemma" in m.lower()), free_models[0])
+                provider["models"] = sorted(set(free_models))
+                provider["model"] = preferred
+                provider["available"] = True
+                provider["last_error"] = ""
+            else:
+                provider["models"] = []
+                provider["available"] = False
+                provider["last_error"] = "No anonymous free models are currently listed by Kilo."
+        except (httpx.HTTPError, ValueError, TypeError) as exc:
+            provider["available"] = False
+            provider["models"] = []
+            provider["last_error"] = f"Free model catalog unavailable: {type(exc).__name__}"
+
+app = FastAPI(title=APP_NAME, version="0.7.0", description="Extensible multi-model AI workspace")
 app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=False, allow_methods=["GET","POST"], allow_headers=["Content-Type","Authorization"])
 
 @app.on_event("startup")
@@ -114,7 +164,7 @@ TOOLS: list[dict[str, Any]] = [
 
 @app.get("/api/health")
 async def health():
-    return {"ok":True,"app":APP_NAME,"version":"0.6.0","ai_ready":any(p.get("available",False) for p in PROVIDERS),"provider_count":sum(1 for p in PROVIDERS if p.get("available",False)),"message":None if any(p.get("available",False) for p in PROVIDERS) else "No AI model endpoint is connected. Configure a hosted provider or connect a reachable self-hosted model."}
+    return {"ok":True,"app":APP_NAME,"version":"0.7.0","ai_ready":any(p.get("available",False) for p in PROVIDERS),"provider_count":sum(1 for p in PROVIDERS if p.get("available",False)),"message":None if any(p.get("available",False) for p in PROVIDERS) else "No AI model endpoint is connected. Configure a hosted provider or connect a reachable self-hosted model."}
 
 @app.get("/api/tools")
 async def list_tools():
@@ -130,7 +180,8 @@ async def get_integrations():
 
 @app.get("/api/providers")
 async def list_providers():
-    return {"providers":[{"id":p["id"],"name":p["name"],"default_model":p["model"],"available":p.get("available",True)} for p in PROVIDERS]}
+    await refresh_provider_catalog()
+    return {"providers":[{"id":p["id"],"name":p["name"],"default_model":p["model"],"models":p.get("models",[]),"available":p.get("available",True),"message":p.get("last_error","")} for p in PROVIDERS]}
 
 @app.get("/api/models")
 async def list_models():
@@ -138,28 +189,38 @@ async def list_models():
 
 @app.post("/api/chat",response_model=ChatResponse)
 async def chat(body:ChatRequest):
+    await refresh_provider_catalog()
     provider=next((p for p in PROVIDERS if p["id"]==body.provider_id),None)
     if provider is None:
         raise HTTPException(404,"Unknown provider. Choose one from /api/providers.")
     if not provider.get("available", True):
         raise HTTPException(503,"No AI model is connected to this hosted Lumen AI server yet. A reachable model endpoint must be configured before chat can work.")
     model=body.model or provider["model"]
+    allowed_models = provider.get("models") or []
+    if provider.get("dynamic_free_catalog") and model not in allowed_models:
+        raise HTTPException(400,"Choose a currently available free model from the model list.")
     messages=build_chat_messages(body)
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(90.0,connect=8.0)) as client:
             response=await client.post(f'{provider["base_url"]}/chat/completions',
               json={"model":model,"messages":messages,"stream":False},
-              headers={"Authorization":f'Bearer {provider["api_key"]}',"Content-Type":"application/json"})
+              headers=({"Authorization":f'Bearer {provider["api_key"]}'} if provider.get("api_key") else {}) | {"Content-Type":"application/json"})
             response.raise_for_status()
             data=response.json()
-        reply=data["choices"][0]["message"]["content"]
-        if not isinstance(reply,str):
-            raise ValueError("Invalid model response")
+        message_data=data["choices"][0]["message"]
+        reply=message_data.get("content")
+        if not reply and isinstance(message_data.get("reasoning"), str):
+            reply=message_data["reasoning"]
+        if not isinstance(reply,str) or not reply.strip():
+            raise ValueError("Empty model response")
         return ChatResponse(reply=reply,model=model,provider=provider["name"])
     except httpx.ConnectError as exc:
         raise HTTPException(503,"Model provider is unreachable. Check its server URL and status.") from exc
     except httpx.HTTPStatusError as exc:
-        raise HTTPException(502,f'Model provider returned HTTP {exc.response.status_code}. Check provider/model configuration.') from exc
+        status = exc.response.status_code
+        if status == 429:
+            raise HTTPException(429,"The free AI provider is busy or its shared quota is reached. Wait and try again.") from exc
+        raise HTTPException(502,f'Model provider returned HTTP {status}. The model may be unavailable or no longer free.') from exc
     except (KeyError,IndexError,ValueError) as exc:
         raise HTTPException(502,"Unsupported response from model provider.") from exc
 
