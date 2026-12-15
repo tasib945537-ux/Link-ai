@@ -412,13 +412,39 @@ async def browser_read(body: BrowserReadRequest):
 @app.post("/api/prompt/assist")
 async def prompt_assist(body: PromptAssistRequest):
     modes={
-        "improve":"Rewrite the user's rough prompt into a clear, specific, high-quality prompt. Preserve intent.",
-        "explain":"Explain what is missing or ambiguous in the user's prompt, then provide an improved version.",
-        "plan":"Turn the request into a structured task prompt with goal, context, constraints, and output format.",
-        "debug":"Rewrite the debugging request to include expected behavior, actual behavior, reproduction steps, and error details. Do not invent missing details.",
-        "code":"Turn the coding request into a precise software-development prompt with language, requirements, edge cases, and tests. Do not claim code was executed."
+        "improve":"Rewrite the rough prompt clearly and specifically while preserving its intent.",
+        "explain":"Identify ambiguity and missing context, then provide an improved prompt without inventing facts.",
+        "plan":"Create a structured task prompt with goal, context, constraints, output format, and validation.",
+        "debug":"Create a debugging prompt covering expected behavior, actual behavior, reproduction steps, logs, and constraints. Do not invent missing details.",
+        "code":"Create a precise software-development prompt with language, requirements, edge cases, security constraints, and tests. Never claim code was executed."
     }
-    return {"instruction":modes[body.style],"draft":body.task.strip(),"template":"Goal: [desired outcome]\\nContext: [relevant context]\\nConstraints: [limits and requirements]\\nOutput: [exact format]\\nValidation: [how to verify]"}
+    await refresh_provider_catalog()
+    provider=next((p for p in PROVIDERS if p["id"]==body.provider_id),None)
+    if provider is None:
+        raise HTTPException(404,"Unknown provider.")
+    if not provider.get("available",True):
+        raise HTTPException(503,"AI model is not available for prompt assistance.")
+    model=body.model or provider["model"]
+    if provider.get("dynamic_free_catalog") and model not in (provider.get("models") or []):
+        raise HTTPException(400,"Choose a currently available free model.")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0,connect=8.0),follow_redirects=False) as client:
+            response=await client.post(provider["base_url"]+"/chat/completions",
+                json={"model":model,"messages":[
+                    {"role":"system","content":"You are Lumen AI Prompt Engineer. Follow the requested prompt transformation style. Output a polished reusable prompt, preserve intent, use placeholders for unknown facts, and do not add unsafe or fabricated details."},
+                    {"role":"user","content":"Style: "+body.style+"\\nInstruction: "+modes[body.style]+"\\nUser draft:\\n"+body.task}
+                ],"stream":False},
+                headers=({"Authorization":"Bearer "+provider["api_key"]} if provider.get("api_key") else {})|{"Content-Type":"application/json"})
+            response.raise_for_status()
+            data=response.json()
+        result=data["choices"][0]["message"].get("content")
+        if not isinstance(result,str) or not result.strip():
+            raise ValueError("Empty prompt response")
+        return {"instruction":modes[body.style],"prompt":result.strip(),"model":model}
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(502,f"Prompt model returned HTTP {exc.response.status_code}.") from exc
+    except (httpx.HTTPError,KeyError,IndexError,ValueError) as exc:
+        raise HTTPException(502,"Prompt assistant model is unavailable or returned an invalid response.") from exc
 
 @app.post("/api/files/read")
 async def read_file(file:UploadFile=File(...)):
