@@ -83,3 +83,33 @@ def test_conversation_crud_and_message_history():
     assert loaded.status_code == 200
     assert [m["role"] for m in loaded.json()["messages"]] == ["user","assistant"]
     assert loaded.json()["messages"][0]["content"] == "Remember my project is Lumen AI."
+
+
+def test_chat_message_builder_uses_recent_conversation_context():
+    from backend.app import ChatRequest, build_chat_messages
+    from backend import storage
+    conversation_id = storage.create_conversation("Chat context test")
+    storage.add_message(conversation_id, "user", "My project is called Lumen AI.")
+    storage.add_message(conversation_id, "assistant", "Understood.")
+    storage.add_message(conversation_id, "user", "What is my project called?")
+    messages = build_chat_messages(ChatRequest(
+        message="What is my project called?",
+        provider_id="local",
+        conversation_id=conversation_id
+    ))
+    assert messages[-3]["content"] == "My project is called Lumen AI."
+    assert messages[-2]["content"] == "Understood."
+    assert messages[-1]["content"] == "What is my project called?"
+
+
+def test_chat_message_builder_rejects_unknown_conversation():
+    import pytest
+    from fastapi import HTTPException
+    from backend.app import ChatRequest, build_chat_messages
+    with pytest.raises(HTTPException) as error:
+        build_chat_messages(ChatRequest(
+            message="hello",
+            provider_id="local",
+            conversation_id=999999999
+        ))
+    assert error.value.status_code == 404
