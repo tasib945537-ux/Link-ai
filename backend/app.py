@@ -4,12 +4,13 @@ import json
 import os
 import time
 import re
+import secrets
 import zipfile
 from io import BytesIO
 from pathlib import Path
 from typing import Any
 import httpx
-from fastapi import FastAPI, HTTPException, UploadFile, File
+from fastapi import FastAPI, HTTPException, UploadFile, File, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel, Field
@@ -145,6 +146,9 @@ class MessageCreate(BaseModel):
     role: str = Field(pattern="^(user|assistant|system)$")
     content: str = Field(min_length=1, max_length=30000)
 
+class BackupRestoreRequest(BaseModel):
+    snapshot: dict[str, Any]
+
 class ExportRequest(BaseModel):
     format: str = Field(pattern="^(pdf|docx|xlsx|zip)$")
     title: str = Field(default="Lumen AI export", max_length=160)
@@ -229,6 +233,52 @@ async def chat(body:ChatRequest):
         raise HTTPException(502,f'Model provider returned HTTP {status}. The model may be unavailable or no longer free.') from exc
     except (KeyError,IndexError,ValueError) as exc:
         raise HTTPException(502,"Unsupported response from model provider.") from exc
+
+def require_backup_token(authorization: str | None) -> None:
+    expected = os.getenv("LUMEN_BACKUP_TOKEN", "").strip()
+    if not expected:
+        raise HTTPException(503, "Backups are disabled until LUMEN_BACKUP_TOKEN is configured on the server.")
+    supplied = authorization.removeprefix("Bearer ").strip() if authorization else ""
+    if not secrets.compare_digest(supplied, expected):
+        raise HTTPException(401, "A valid backup access token is required.")
+
+
+@app.get("/api/backup/export")
+async def export_backup(authorization: str | None = Header(default=None)):
+    require_backup_token(authorization)
+    return storage.export_backup()
+
+
+@app.post("/api/backup/restore")
+async def restore_backup(body: BackupRestoreRequest, authorization: str | None = Header(default=None)):
+    require_backup_token(authorization)
+    snapshot = body.snapshot
+    if snapshot.get("format") != "lumen-ai-backup" or snapshot.get("version") != 1:
+        raise HTTPException(422, "Unsupported Lumen AI backup format or version.")
+    conversations = snapshot.get("conversations")
+    messages = snapshot.get("messages")
+    if not isinstance(conversations, list) or not isinstance(messages, list):
+        raise HTTPException(422, "Backup must contain conversations and messages arrays.")
+    if len(conversations) > 5000 or len(messages) > 50000:
+        raise HTTPException(413, "Backup exceeds the allowed record limits.")
+    valid_ids = set()
+    for item in conversations:
+        if not isinstance(item, dict) or not isinstance(item.get("id"), int) or not isinstance(item.get("title"), str):
+            raise HTTPException(422, "Backup contains an invalid conversation record.")
+        if item["id"] in valid_ids or len(item["title"]) > 120:
+            raise HTTPException(422, "Backup contains duplicate IDs or an oversized title.")
+        valid_ids.add(item["id"])
+    for item in messages:
+        if (not isinstance(item, dict) or item.get("conversation_id") not in valid_ids
+            or item.get("role") not in {"user", "assistant", "system"}
+            or not isinstance(item.get("content"), str) or len(item["content"]) > 30000):
+            raise HTTPException(422, "Backup contains an invalid message record.")
+    try:
+        count = storage.restore_backup(snapshot)
+    except (KeyError, TypeError, ValueError) as exc:
+        raise HTTPException(422, "Backup data could not be restored.") from exc
+    return {"ok": True, "restored_conversations": count}
+
 
 @app.get("/api/conversations")
 async def conversations():
