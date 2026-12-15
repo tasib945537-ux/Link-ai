@@ -155,7 +155,7 @@ class ExportRequest(BaseModel):
 TOOLS: list[dict[str, Any]] = [
  {"id":"chat","name":"Multi-model chat","status":"ready","description":"Hosted free-model catalog is discovered at runtime; availability and shared quotas can change."},
  {"id":"provider-router","name":"Provider router","status":"configurable","description":"Supports OpenAI-compatible endpoints when configured."},
- {"id":"conversation-store","name":"Chat history","status":"ready","description":"Local SQLite conversation storage for a single-server installation."},
+ {"id":"conversation-store","name":"Chat history","status":"ready","description":"SQLite for local installs or PostgreSQL when DATABASE_URL points to a dedicated database."},
  {"id":"document-tools","name":"PDF / DOCX / XLSX / ZIP import and export","status":"ready","description":"Extract text from common documents and generate downloadable exports."},
  {"id":"gif-maker","name":"GIF maker","status":"ready","description":"Create animated GIFs from uploaded image frames."},
  {"id":"web-research","name":"Web research","status":"configurable","description":"Requires a trusted SearXNG JSON endpoint via SEARXNG_URL."},
@@ -170,7 +170,7 @@ TOOLS: list[dict[str, Any]] = [
 
 @app.get("/api/health")
 async def health():
-    return {"ok":True,"app":APP_NAME,"version":"0.7.0","ai_ready":any(p.get("available",False) for p in PROVIDERS),"provider_count":sum(1 for p in PROVIDERS if p.get("available",False)),"message":None if any(p.get("available",False) for p in PROVIDERS) else "No AI model endpoint is connected. Configure a hosted provider or connect a reachable self-hosted model."}
+    return {"ok":True,"app":APP_NAME,"version":app.version,"ai_ready":any(p.get("available",False) for p in PROVIDERS),"provider_count":sum(1 for p in PROVIDERS if p.get("available",False)),"message":None if any(p.get("available",False) for p in PROVIDERS) else "No AI model endpoint is connected. Configure a hosted provider or connect a reachable self-hosted model."}
 
 @app.get("/api/tools")
 async def list_tools():
