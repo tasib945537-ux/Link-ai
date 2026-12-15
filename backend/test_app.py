@@ -7,6 +7,7 @@ def test_health():
     response = client.get("/api/health")
     assert response.status_code == 200
     assert response.json()["app"] == "Lumen AI"
+    assert response.json()["version"] == app.version
     assert "ai_ready" in response.json()
     assert "provider_count" in response.json()
 
