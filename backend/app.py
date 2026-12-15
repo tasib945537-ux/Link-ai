@@ -21,7 +21,7 @@ APP_NAME = "Lumen AI"
 HOSTED_RUNTIME = bool(os.getenv("RENDER") or os.getenv("RENDER_SERVICE_ID"))
 DEFAULT_BASE = os.getenv("MODEL_BASE_URL", "https://ai-gateway.kilo.ai/api/v1" if HOSTED_RUNTIME else "http://127.0.0.1:11434/v1").rstrip("/")
 DEFAULT_MODEL = os.getenv("MODEL_NAME", "google/gemma-4-26b-a4b-it:free" if HOSTED_RUNTIME else "qwen2.5:3b")
-DEFAULT_KEY = os.getenv("MODEL_API_KEY", "" if HOSTED_RUNTIME else "local-only")
+DEFAULT_KEY = "" if HOSTED_RUNTIME else os.getenv("MODEL_API_KEY", "local-only")
 ORIGINS = [x.strip() for x in os.getenv("ALLOWED_ORIGINS", "http://127.0.0.1:8000").split(",") if x.strip()]
 
 def load_providers() -> list[dict[str, str]]:
@@ -74,10 +74,7 @@ async def refresh_provider_catalog() -> None:
                 pricing = item.get("pricing") or {}
                 prompt_price = pricing.get("prompt")
                 completion_price = pricing.get("completion")
-                is_free = model_id.endswith(":free") or (
-                    prompt_price is not None and completion_price is not None
-                    and float(prompt_price) == 0 and float(completion_price) == 0
-                )
+                is_free = model_id.endswith(":free")
                 if is_free:
                     free_models.append(model_id)
             if free_models:
