@@ -1,6 +1,8 @@
 from __future__ import annotations
+import asyncio
 import json
 import os
+import time
 import re
 import zipfile
 from io import BytesIO
@@ -54,43 +56,43 @@ def load_providers() -> list[dict[str, str]]:
         raise RuntimeError(f"Invalid PROVIDERS_JSON: {exc}") from exc
 
 PROVIDERS = load_providers()
+_catalog_refresh_lock = asyncio.Lock()
+_catalog_last_refresh = 0.0
 
 async def refresh_provider_catalog() -> None:
-    """Discover currently free Kilo models; never expose paid models to anonymous users."""
-    for provider in PROVIDERS:
+    """Discover currently free Kilo models; serialize and briefly cache catalog refreshes."""
+    global _catalog_last_refresh
+    async with _catalog_refresh_lock:
+        if _catalog_last_refresh and time.monotonic() - _catalog_last_refresh < 45:
+            return
+        for provider in PROVIDERS:
         if not provider.get("dynamic_free_catalog"):
             continue
-        try:
-            async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=4.0), follow_redirects=False) as client:
-                response = await client.get("https://ai-gateway.kilo.ai/api/v1/models")
-                response.raise_for_status()
-                payload = response.json()
-            entries = payload.get("data", []) if isinstance(payload, dict) else []
-            free_models = []
-            for item in entries:
-                if not isinstance(item, dict) or not isinstance(item.get("id"), str):
-                    continue
-                model_id = item["id"]
-                pricing = item.get("pricing") or {}
-                prompt_price = pricing.get("prompt")
-                completion_price = pricing.get("completion")
-                is_free = model_id.endswith(":free")
-                if is_free:
-                    free_models.append(model_id)
-            if free_models:
-                preferred = next((m for m in free_models if "gemma" in m.lower()), free_models[0])
-                provider["models"] = sorted(set(free_models))
-                provider["model"] = preferred
-                provider["available"] = True
-                provider["last_error"] = ""
-            else:
-                provider["models"] = []
+            try:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=False) as client:
+                    response = await client.get("https://ai-gateway.kilo.ai/api/v1/models")
+                    response.raise_for_status()
+                    payload = response.json()
+                entries = payload.get("data", []) if isinstance(payload, dict) else []
+                free_models = []
+                for item in entries:
+                    if isinstance(item, dict) and isinstance(item.get("id"), str) and item["id"].endswith(":free"):
+                        free_models.append(item["id"])
+                if free_models:
+                    preferred = next((m for m in free_models if "gemma" in m.lower()), free_models[0])
+                    provider["models"] = sorted(set(free_models))
+                    provider["model"] = preferred
+                    provider["available"] = True
+                    provider["last_error"] = ""
+                else:
+                    provider["models"] = []
+                    provider["available"] = False
+                    provider["last_error"] = "No anonymous free models are currently listed by Kilo."
+            except (httpx.HTTPError, ValueError, TypeError) as exc:
                 provider["available"] = False
-                provider["last_error"] = "No anonymous free models are currently listed by Kilo."
-        except (httpx.HTTPError, ValueError, TypeError) as exc:
-            provider["available"] = False
-            provider["models"] = []
-            provider["last_error"] = f"Free model catalog unavailable: {type(exc).__name__}"
+                provider["models"] = []
+                provider["last_error"] = f"Free model catalog unavailable: {type(exc).__name__}"
+        _catalog_last_refresh = time.monotonic()
 
 app = FastAPI(title=APP_NAME, version="0.7.0", description="Extensible multi-model AI workspace")
 app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=False, allow_methods=["GET","POST"], allow_headers=["Content-Type","Authorization"])
@@ -98,6 +100,7 @@ app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=Fals
 @app.on_event("startup")
 async def startup():
     storage.init_db()
+    await refresh_provider_catalog()
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=12000)
