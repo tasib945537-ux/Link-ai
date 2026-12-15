@@ -73,6 +73,8 @@ def test_unavailable_hosted_provider_returns_clear_error(monkeypatch):
 
 
 def test_conversation_crud_and_message_history():
+    from backend import storage
+    storage.init_db()
     created = client.post("/api/conversations", json={"title":"Context test"})
     assert created.status_code == 200
     conversation_id = created.json()["id"]
