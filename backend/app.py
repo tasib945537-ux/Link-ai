@@ -57,6 +57,7 @@ class ChatRequest(BaseModel):
     model: str | None = Field(default=None, max_length=120)
     provider_id: str = Field(default="local", min_length=1, max_length=80)
     system: str | None = Field(default=None, max_length=3000)
+    conversation_id: int | None = Field(default=None, gt=0)
 
 class ChatResponse(BaseModel):
     reply: str
@@ -124,7 +125,18 @@ async def chat(body:ChatRequest):
     if not provider.get("available", True):
         raise HTTPException(503,"No AI model is connected to this hosted Lumen AI server yet. A reachable model endpoint must be configured before chat can work.")
     model=body.model or provider["model"]
-    messages=([{"role":"system","content":body.system}] if body.system else [])+[{"role":"user","content":body.message}]
+    messages=([{"role":"system","content":body.system}] if body.system else [])
+    if body.conversation_id is not None:
+        conversation=storage.get_conversation(body.conversation_id)
+        if conversation is None:
+            raise HTTPException(404,"Conversation not found.")
+        # Include recent turns so follow-up questions retain their context.
+        history=conversation["messages"][-24:]
+        messages.extend({"role":m["role"],"content":m["content"]} for m in history if m["role"] in {"user","assistant","system"})
+        if not history or history[-1]["role"] != "user" or history[-1]["content"] != body.message:
+            messages.append({"role":"user","content":body.message})
+    else:
+        messages.append({"role":"user","content":body.message})
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(90.0,connect=8.0)) as client:
             response=await client.post(f'{provider["base_url"]}/chat/completions',
