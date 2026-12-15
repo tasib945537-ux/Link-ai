@@ -77,6 +77,22 @@ def list_integrations() -> dict[str, Any]:
     items = [dict(item) for item in CATALOG]
     if configured:
         next(x for x in items if x["id"] == "mcp")["status"] = "configured"
-    return {"integrations": items, "mcp_servers": configured,
-            "security": {"secrets_exposed": False, "remote_tool_execution": False,
-                         "note": "Catalog and allowlist foundation only; OAuth and MCP tool execution require the authenticated connector runtime."}}
+    return {
+        "integrations": items,
+        "mcp_servers": configured,
+        "security": {
+            "secrets_exposed": False,
+            "oauth_runtime_enabled": False,
+            "user_authentication_enabled": False,
+            "per_user_isolation_enabled": False,
+            "remote_tool_execution": False,
+            "writes_require_confirmation": True,
+            "activation_blockers": [
+                "User sign-in and per-user data isolation are not implemented.",
+                "OAuth authorization-code + PKCE callbacks and state validation are not implemented.",
+                "Encrypted per-user token storage and disconnect/revocation are not implemented.",
+                "MCP transport execution and DNS/IP egress validation are not implemented.",
+            ],
+            "note": "Catalog and HTTPS allowlist metadata only. Connectors remain disabled until all required security controls are deployed and tested.",
+        },
+    }
