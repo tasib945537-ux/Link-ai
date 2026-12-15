@@ -284,3 +284,49 @@ def test_media_tools_are_described_as_configurable():
     assert items["image-studio"]["status"] == "configurable"
     assert items["audio-studio"]["status"] == "configurable"
     assert items["video-studio"]["status"] == "planned"
+
+
+
+def test_web_status_reports_search_and_browser_configuration(monkeypatch):
+    monkeypatch.delenv("SEARXNG_URL", raising=False)
+    monkeypatch.delenv("FIRECRAWL_BASE_URL", raising=False)
+    monkeypatch.delenv("FIRECRAWL_API_KEY", raising=False)
+    response=client.get("/api/web/status")
+    assert response.status_code==200
+    assert response.json()["search_ready"] is False
+    assert response.json()["browser_read_ready"] is False
+    assert response.json()["automation_enabled"] is False
+
+
+def test_search_endpoint_validates_query():
+    empty=client.post("/api/search",json={"query":" "})
+    long=client.post("/api/search",json={"query":"x"*401})
+    assert empty.status_code==422
+    assert long.status_code==422
+
+
+def test_browser_read_fails_closed_without_provider(monkeypatch):
+    monkeypatch.delenv("FIRECRAWL_BASE_URL",raising=False)
+    monkeypatch.delenv("FIRECRAWL_API_KEY",raising=False)
+    response=client.post("/api/browser/read",json={"url":"https://example.com"})
+    assert response.status_code==503
+
+
+def test_browser_read_rejects_unsafe_urls(monkeypatch):
+    monkeypatch.setenv("FIRECRAWL_BASE_URL","https://api.example.com")
+    monkeypatch.setenv("FIRECRAWL_API_KEY","test")
+    for url in ("http://example.com","https://127.0.0.1","https://localhost","https://example.com:8443"):
+        response=client.post("/api/browser/read",json={"url":url})
+        assert response.status_code==422
+
+
+def test_prompt_assist_returns_structured_prompt():
+    response=client.post("/api/prompt/assist",json={"task":"make an app","style":"code"})
+    assert response.status_code==200
+    assert "coding request" in response.json()["instruction"].lower()
+    assert "Validation:" in response.json()["template"]
+
+
+def test_prompt_assist_rejects_unknown_style():
+    response=client.post("/api/prompt/assist",json={"task":"make an app","style":"unknown"})
+    assert response.status_code==422
