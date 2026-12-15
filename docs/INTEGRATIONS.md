@@ -41,3 +41,16 @@ The web UI and API expose a catalog with all connectors marked `planned`. This i
 The conversation store supports SQLite for local development and PostgreSQL for hosted deployments. Set the Render environment variable `DATABASE_URL` to a dedicated PostgreSQL connection URL to activate PostgreSQL; the application creates the required conversation and message tables at startup. Keep the URL private and use a database dedicated to Lumen AI. Do not point this setting at another app's database. If `DATABASE_URL` is absent, the app uses the local SQLite file at `LUMEN_DB_PATH` (default: `data/lumen.sqlite3`).
 
 The repository change adds PostgreSQL support but does not provision a database or migrate existing SQLite records. Before production use, provision a separate database, add its private URL in Render, deploy, then export/import or run a planned migration for any existing conversation history. Render's ephemeral filesystem does not provide durable SQLite storage across replacement/redeploys.
+
+
+## Chat backup and restore
+
+The Tools & files page includes JSON chat backup and restore. The endpoints are protected by a server-side bearer token:
+
+- Set a long, unique `LUMEN_BACKUP_TOKEN` in the Render service environment.
+- Enter that token in the backup panel to export or restore.
+- Export creates a portable JSON snapshot of conversations and messages.
+- Restore **replaces all current conversations**; export the current data first.
+- The token is never included in API responses. Do not commit it or share the backup file publicly.
+
+If the token is not configured, backup endpoints stay disabled. This token protects backup operations only; it does not yet provide full user login or per-user isolation for the entire application.
