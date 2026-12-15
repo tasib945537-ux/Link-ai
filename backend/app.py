@@ -65,9 +65,11 @@ async def refresh_provider_catalog() -> None:
     async with _catalog_refresh_lock:
         if _catalog_last_refresh and time.monotonic() - _catalog_last_refresh < 45:
             return
+        had_dynamic_provider = False
         for provider in PROVIDERS:
             if not provider.get("dynamic_free_catalog"):
                 continue
+            had_dynamic_provider = True
             try:
                 async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0), follow_redirects=False) as client:
                     response = await client.get("https://ai-gateway.kilo.ai/api/v1/models")
@@ -94,7 +96,8 @@ async def refresh_provider_catalog() -> None:
                 provider["available"] = False
                 provider["models"] = []
                 provider["last_error"] = f"Free model catalog unavailable: {type(exc).__name__}"
-        _catalog_last_refresh = time.monotonic()
+        if had_dynamic_provider:
+            _catalog_last_refresh = time.monotonic()
 
 app = FastAPI(title=APP_NAME, version="0.7.0", description="Extensible multi-model AI workspace")
 app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=False, allow_methods=["GET","POST"], allow_headers=["Content-Type","Authorization"])
