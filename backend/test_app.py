@@ -138,7 +138,7 @@ def test_dynamic_provider_catalog_only_accepts_free_models(monkeypatch):
             return {"data": [
                 {"id": "google/gemma-free:free"},
                 {"id": "openai/paid-model", "pricing": {"prompt": "0.00001", "completion": "0.00002"}},
-                {"id": "meta/free-model", "pricing": {"prompt": "0", "completion": "0"}}
+                {"id": "meta/free-model:free", "pricing": {"prompt": "0", "completion": "0"}}
             ]}
 
     class FakeClient:
@@ -152,5 +152,5 @@ def test_dynamic_provider_catalog_only_accepts_free_models(monkeypatch):
     monkeypatch.setattr(module, "PROVIDERS", [provider])
     asyncio.run(module.refresh_provider_catalog())
     assert provider["available"] is True
-    assert set(provider["models"]) == {"google/gemma-free:free", "meta/free-model"}
+    assert set(provider["models"]) == {"google/gemma-free:free", "meta/free-model:free"}
     assert "openai/paid-model" not in provider["models"]
