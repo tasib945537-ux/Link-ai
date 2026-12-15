@@ -101,3 +101,47 @@ def get_conversation(conversation_id: int):
             return None
         messages = _execute(db, "SELECT * FROM messages WHERE conversation_id=? ORDER BY id", (conversation_id,)).fetchall()
         return {"conversation": dict(row), "messages": [dict(m) for m in messages]}
+
+
+def export_backup() -> dict:
+    """Return a portable JSON-safe snapshot of all conversations and messages."""
+    with connect() as db:
+        conversations = _execute(db, "SELECT id, title, created_at, updated_at FROM conversations ORDER BY id").fetchall()
+        messages = _execute(db, "SELECT conversation_id, role, content, created_at FROM messages ORDER BY id").fetchall()
+        return {
+            "format": "lumen-ai-backup",
+            "version": 1,
+            "conversations": [dict(row) for row in conversations],
+            "messages": [dict(row) for row in messages],
+        }
+
+
+def restore_backup(snapshot: dict) -> int:
+    """Replace local chat data from a validated snapshot; caller validates its schema."""
+    conversations = snapshot["conversations"]
+    messages = snapshot["messages"]
+    with connect() as db:
+        _execute(db, "DELETE FROM messages")
+        _execute(db, "DELETE FROM conversations")
+        id_map = {}
+        for item in conversations:
+            if _is_postgres():
+                row = _execute(
+                    db,
+                    "INSERT INTO conversations(title) VALUES (?) RETURNING id",
+                    (item["title"][:120] or "New chat",),
+                ).fetchone()
+                new_id = int(row["id"])
+            else:
+                cur = _execute(db, "INSERT INTO conversations(title) VALUES (?)", (item["title"][:120] or "New chat",))
+                new_id = int(cur.lastrowid)
+            id_map[int(item["id"])] = new_id
+        for item in messages:
+            old_id = int(item["conversation_id"])
+            if old_id in id_map:
+                _execute(
+                    db,
+                    "INSERT INTO messages(conversation_id, role, content) VALUES (?,?,?)",
+                    (id_map[old_id], item["role"], item["content"]),
+                )
+        return len(id_map)
