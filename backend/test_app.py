@@ -157,3 +157,33 @@ def test_dynamic_provider_catalog_only_accepts_free_models(monkeypatch):
     assert provider["available"] is True
     assert set(provider["models"]) == {"google/gemma-free:free", "meta/free-model:free"}
     assert "openai/paid-model" not in provider["models"]
+
+
+def test_image_tools_are_listed_as_ready():
+    response = client.get("/api/tools")
+    items = {item["id"]: item for item in response.json()["tools"]}
+    assert items["image-tools"]["status"] == "ready"
+    assert "generation" in items["image-studio"]["description"].lower()
+
+
+def test_image_conversion_webp():
+    from io import BytesIO
+    from PIL import Image
+    source = BytesIO()
+    Image.new("RGB", (12, 8), (120, 40, 200)).save(source, format="PNG")
+    response = client.post(
+        "/api/media/image/convert?output_format=webp",
+        files={"file": ("sample.png", source.getvalue(), "image/png")}
+    )
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/webp"
+    assert response.content[:4] == b"RIFF"
+
+
+def test_image_conversion_rejects_unsupported_format():
+    from io import BytesIO
+    response = client.post(
+        "/api/media/image/convert?output_format=svg",
+        files={"file": ("sample.png", BytesIO(b"not-an-image").getvalue(), "image/png")}
+    )
+    assert response.status_code == 422
