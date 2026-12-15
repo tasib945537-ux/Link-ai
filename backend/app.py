@@ -99,7 +99,7 @@ async def refresh_provider_catalog() -> None:
         if had_dynamic_provider:
             _catalog_last_refresh = time.monotonic()
 
-app = FastAPI(title=APP_NAME, version="0.7.0", description="Extensible multi-model AI workspace")
+app = FastAPI(title=APP_NAME, version="0.8.0", description="Extensible multi-model AI workspace")
 app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_credentials=False, allow_methods=["GET","POST"], allow_headers=["Content-Type","Authorization"])
 
 @app.on_event("startup")
@@ -153,14 +153,15 @@ class ExportRequest(BaseModel):
     files: dict[str,str] = Field(default_factory=dict)
 
 TOOLS: list[dict[str, Any]] = [
- {"id":"chat","name":"Multi-model chat","status":"configurable","description":"Needs a reachable model provider; none is connected to this hosted instance yet."},
+ {"id":"chat","name":"Multi-model chat","status":"ready","description":"Hosted free-model catalog is discovered at runtime; availability and shared quotas can change."},
  {"id":"provider-router","name":"Provider router","status":"configurable","description":"Supports OpenAI-compatible endpoints when configured."},
  {"id":"conversation-store","name":"Chat history","status":"ready","description":"Local SQLite conversation storage for a single-server installation."},
  {"id":"document-tools","name":"PDF / DOCX / XLSX / ZIP import and export","status":"ready","description":"Extract text from common documents and generate downloadable exports."},
  {"id":"gif-maker","name":"GIF maker","status":"ready","description":"Create animated GIFs from uploaded image frames."},
  {"id":"web-research","name":"Web research","status":"configurable","description":"Requires a trusted SearXNG JSON endpoint via SEARXNG_URL."},
  {"id":"code-workspace","name":"Code workspace","status":"planned","description":"Code runner remains disabled until a separately isolated sandbox service is deployed."},
- {"id":"image-studio","name":"Image studio","status":"planned","description":"Image generation/editing provider is not connected yet."},
+ {"id":"image-tools","name":"Image tools","status":"ready","description":"Upload, inspect, and convert images to PNG, JPEG, or WebP. AI image generation/editing still needs a provider."},
+ {"id":"image-studio","name":"AI image generation","status":"planned","description":"Generation and generative editing need a connected image provider; no fake generation button is exposed."},
  {"id":"video-studio","name":"Video studio","status":"planned","description":"Video services are not connected yet."},
  {"id":"audio-studio","name":"Audio studio","status":"planned","description":"Speech services are not connected yet."},
  {"id":"android-companion","name":"Android / Termux","status":"starter","description":"Termux setup guide is included; native APK is not yet built."},
@@ -319,6 +320,32 @@ async def create_gif(frames:list[UploadFile]=File(...),duration_ms:int=400):
     out=BytesIO()
     normalized[0].save(out,format="GIF",save_all=True,append_images=normalized[1:],duration=duration,loop=0,optimize=True)
     return StreamingResponse(BytesIO(out.getvalue()),media_type="image/gif",headers={"Content-Disposition":'attachment; filename="lumen-animation.gif"'})
+
+@app.post("/api/media/image/convert")
+async def convert_image(file:UploadFile=File(...), output_format:str="webp"):
+    """Safely convert an uploaded image; metadata is not retained."""
+    fmt=output_format.strip().lower()
+    if fmt not in {"png","jpeg","webp"}:
+        raise HTTPException(422,"Choose PNG, JPEG, or WebP.")
+    raw=await file.read(10*1024*1024+1)
+    await file.close()
+    if len(raw)>10*1024*1024:
+        raise HTTPException(413,"Image must be 10 MB or smaller.")
+    try:
+        with Image.open(BytesIO(raw)) as source:
+            if source.width < 1 or source.height < 1 or source.width*source.height > 16_000_000:
+                raise HTTPException(413,"Image dimensions are too large.")
+            source.load()
+            image=source.convert("RGBA" if fmt=="png" else "RGB")
+    except (UnidentifiedImageError,OSError) as exc:
+        raise HTTPException(415,"Upload a valid PNG, JPEG, or WebP image.") from exc
+    out=BytesIO()
+    save_format={"png":"PNG","jpeg":"JPEG","webp":"WEBP"}[fmt]
+    image.save(out,format=save_format,quality=88 if fmt!="png" else None,optimize=True)
+    mime={"png":"image/png","jpeg":"image/jpeg","webp":"image/webp"}[fmt]
+    suffix={"png":"png","jpeg":"jpg","webp":"webp"}[fmt]
+    return StreamingResponse(BytesIO(out.getvalue()),media_type=mime,
+        headers={"Content-Disposition":f'attachment; filename="lumen-image.{suffix}"'})
 
 WEB_INDEX=Path(__file__).resolve().parent.parent/"frontend"/"index.html"
 @app.get("/",include_in_schema=False)
