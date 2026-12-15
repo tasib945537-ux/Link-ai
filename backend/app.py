@@ -165,9 +165,9 @@ TOOLS: list[dict[str, Any]] = [
  {"id":"web-research","name":"Web research","status":"configurable","description":"Requires a trusted SearXNG JSON endpoint via SEARXNG_URL."},
  {"id":"code-workspace","name":"Code workspace","status":"planned","description":"Code runner remains disabled until a separately isolated sandbox service is deployed."},
  {"id":"image-tools","name":"Image tools","status":"ready","description":"Upload, inspect, and convert images to PNG, JPEG, or WebP. AI image generation/editing still needs a provider."},
- {"id":"image-studio","name":"AI image generation","status":"planned","description":"Generation and generative editing need a connected image provider; no fake generation button is exposed."},
- {"id":"video-studio","name":"Video studio","status":"planned","description":"Video services are not connected yet."},
- {"id":"audio-studio","name":"Audio studio","status":"planned","description":"Speech services are not connected yet."},
+ {"id":"image-studio","name":"AI image generation","status":"configurable","description":"OpenAI-compatible image generation is available when IMAGE_BASE_URL, IMAGE_API_KEY, and IMAGE_MODEL are configured."},
+ {"id":"video-studio","name":"Video studio","status":"planned","description":"No video generation provider is implemented or configured."},
+ {"id":"audio-studio","name":"Audio studio","status":"configurable","description":"OpenAI-compatible speech-to-text and text-to-speech endpoints can be configured on the server."},
  {"id":"android-companion","name":"Android / Termux","status":"starter","description":"Termux setup guide is included; native APK is not yet built."},
  {"id":"integrations-hub","name":"App integrations hub","status":"foundation","description":"Integration catalog and HTTPS MCP allowlist metadata are available; OAuth and remote tool execution are not active yet."}
 ]
@@ -337,6 +337,112 @@ async def export_file(body:ExportRequest):
                 archive.writestr(clean,content)
         data=out.getvalue(); filename=safe_title+".zip"; mime="application/zip"
     return StreamingResponse(BytesIO(data),media_type=mime,headers={"Content-Disposition":f'attachment; filename="{filename}"'})
+
+
+class MediaTextRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=5000)
+
+class ImageGenerationRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=2000)
+    size: str = Field(default="1024x1024", pattern="^(1024x1024|1024x1536|1536x1024)$")
+
+def media_provider_status() -> dict[str, bool]:
+    return {
+        "image_generation": bool(os.getenv("IMAGE_BASE_URL") and os.getenv("IMAGE_API_KEY") and os.getenv("IMAGE_MODEL")),
+        "speech_to_text": bool(os.getenv("AUDIO_BASE_URL") and os.getenv("AUDIO_API_KEY") and os.getenv("STT_MODEL")),
+        "text_to_speech": bool(os.getenv("AUDIO_BASE_URL") and os.getenv("AUDIO_API_KEY") and os.getenv("TTS_MODEL")),
+        "video_generation": False,
+    }
+
+@app.get("/api/media/status")
+async def media_status():
+    status = media_provider_status()
+    return {"capabilities": status, "notes": {
+        "image_generation": "Requires a configured OpenAI-compatible image provider.",
+        "speech_to_text": "Requires an OpenAI-compatible audio transcription endpoint.",
+        "text_to_speech": "Requires an OpenAI-compatible speech endpoint.",
+        "video_generation": "No video-generation provider is configured or implemented.",
+    }}
+
+@app.post("/api/media/audio/transcribe")
+async def transcribe_audio(file: UploadFile = File(...)):
+    base=os.getenv("AUDIO_BASE_URL","").rstrip("/")
+    key=os.getenv("AUDIO_API_KEY","")
+    model=os.getenv("STT_MODEL","")
+    if not (base and key and model):
+        raise HTTPException(503,"Speech-to-text is not configured. Set AUDIO_BASE_URL, AUDIO_API_KEY, and STT_MODEL on the server.")
+    allowed={"audio/mpeg","audio/mp3","audio/wav","audio/x-wav","audio/mp4","audio/m4a","audio/webm","audio/ogg","audio/flac"}
+    if file.content_type not in allowed:
+        raise HTTPException(415,"Upload MP3, WAV, M4A, WebM, OGG, or FLAC audio.")
+    raw=await file.read(20*1024*1024+1)
+    await file.close()
+    if len(raw)>20*1024*1024:
+        raise HTTPException(413,"Audio file must be 20 MB or smaller.")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120.0,connect=10.0),follow_redirects=False) as client:
+            response=await client.post(base+"/audio/transcriptions",headers={"Authorization":"Bearer "+key},
+                files={"file":(file.filename or "audio.bin",raw,file.content_type)},
+                data={"model":model,"response_format":"json"})
+            response.raise_for_status()
+            result=response.json()
+        transcript=result.get("text") if isinstance(result,dict) else None
+        if not isinstance(transcript,str) or not transcript.strip():
+            raise ValueError("No transcript returned")
+        return {"text":transcript,"model":model}
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(502,f"Speech provider returned HTTP {exc.response.status_code}.") from exc
+    except (httpx.HTTPError,ValueError,TypeError) as exc:
+        raise HTTPException(502,"Speech transcription provider is unavailable or returned an invalid response.") from exc
+
+@app.post("/api/media/audio/speech")
+async def synthesize_speech(body: MediaTextRequest):
+    base=os.getenv("AUDIO_BASE_URL","").rstrip("/")
+    key=os.getenv("AUDIO_API_KEY","")
+    model=os.getenv("TTS_MODEL","")
+    if not (base and key and model):
+        raise HTTPException(503,"Text-to-speech is not configured. Set AUDIO_BASE_URL, AUDIO_API_KEY, and TTS_MODEL on the server.")
+    payload={"model":model,"input":body.text,"voice":os.getenv("TTS_VOICE","alloy"),"response_format":"mp3"}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120.0,connect=10.0),follow_redirects=False) as client:
+            response=await client.post(base+"/audio/speech",headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},json=payload)
+            response.raise_for_status()
+        if not response.content or len(response.content)>25*1024*1024:
+            raise ValueError("Invalid audio response size")
+        return StreamingResponse(BytesIO(response.content),media_type="audio/mpeg",
+            headers={"Content-Disposition":'attachment; filename="lumen-speech.mp3"'})
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(502,f"Speech provider returned HTTP {exc.response.status_code}.") from exc
+    except (httpx.HTTPError,ValueError) as exc:
+        raise HTTPException(502,"Speech generation provider is unavailable or returned invalid audio.") from exc
+
+@app.post("/api/media/image/generate")
+async def generate_image(body: ImageGenerationRequest):
+    base=os.getenv("IMAGE_BASE_URL","").rstrip("/")
+    key=os.getenv("IMAGE_API_KEY","")
+    model=os.getenv("IMAGE_MODEL","")
+    if not (base and key and model):
+        raise HTTPException(503,"Image generation is not configured. Set IMAGE_BASE_URL, IMAGE_API_KEY, and IMAGE_MODEL on the server.")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0,connect=10.0),follow_redirects=False) as client:
+            response=await client.post(base+"/images/generations",headers={"Authorization":"Bearer "+key,"Content-Type":"application/json"},
+                json={"model":model,"prompt":body.prompt,"size":body.size,"response_format":"b64_json"})
+            response.raise_for_status()
+            payload=response.json()
+        encoded=payload.get("data",[{}])[0].get("b64_json") if isinstance(payload,dict) else None
+        if not isinstance(encoded,str) or len(encoded)>30_000_000:
+            raise ValueError("Provider did not return a bounded base64 image")
+        import base64
+        raw=base64.b64decode(encoded,validate=True)
+        if not raw or len(raw)>20*1024*1024:
+            raise ValueError("Invalid generated image size")
+        with Image.open(BytesIO(raw)) as check:
+            check.verify()
+        return StreamingResponse(BytesIO(raw),media_type="image/png",
+            headers={"Content-Disposition":'attachment; filename="lumen-generated.png"'})
+    except httpx.HTTPStatusError as exc:
+        raise HTTPException(502,f"Image provider returned HTTP {exc.response.status_code}.") from exc
+    except (httpx.HTTPError,ValueError,TypeError,KeyError,IndexError) as exc:
+        raise HTTPException(502,"Image provider is unavailable or returned an invalid image.") from exc
 
 @app.post("/api/media/gif")
 async def create_gif(frames:list[UploadFile]=File(...),duration_ms:int=400):
