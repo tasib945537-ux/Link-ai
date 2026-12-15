@@ -320,11 +320,22 @@ def test_browser_read_rejects_unsafe_urls(monkeypatch):
         assert response.status_code==422
 
 
-def test_prompt_assist_returns_structured_prompt():
-    response=client.post("/api/prompt/assist",json={"task":"make an app","style":"code"})
+def test_prompt_assist_generates_prompt_with_selected_model(monkeypatch):
+    import backend.app as module
+    class FakeResponse:
+        def raise_for_status(self): pass
+        def json(self): return {"choices":[{"message":{"content":"Build a safe sample app. Include tests."}}]}
+    class FakeClient:
+        def __init__(self,*args,**kwargs): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self,*args): pass
+        async def post(self,*args,**kwargs): return FakeResponse()
+    monkeypatch.setattr(module.httpx,"AsyncClient",FakeClient)
+    monkeypatch.setattr(module,"PROVIDERS",[{"id":"test","name":"Test","base_url":"https://example.test/v1","model":"test-model","api_key":"","available":True}])
+    response=client.post("/api/prompt/assist",json={"task":"make an app","style":"code","provider_id":"test"})
     assert response.status_code==200
-    assert "coding request" in response.json()["instruction"].lower()
-    assert "Validation:" in response.json()["template"]
+    assert response.json()["prompt"]=="Build a safe sample app. Include tests."
+    assert response.json()["model"]=="test-model"
 
 
 def test_prompt_assist_rejects_unknown_style():
