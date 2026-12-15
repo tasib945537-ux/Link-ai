@@ -188,3 +188,47 @@ def test_image_conversion_rejects_unsupported_format():
         files={"file": ("sample.png", BytesIO(b"not-an-image").getvalue(), "image/png")}
     )
     assert response.status_code == 422
+
+
+
+def test_backup_requires_server_token(monkeypatch):
+    monkeypatch.delenv("LUMEN_BACKUP_TOKEN", raising=False)
+    response = client.get("/api/backup/export")
+    assert response.status_code == 503
+
+
+def test_backup_export_restore_round_trip(monkeypatch):
+    from backend import storage
+    monkeypatch.setenv("LUMEN_BACKUP_TOKEN", "test-backup-token")
+    storage.init_db()
+    created = client.post("/api/conversations", json={"title": "Backup round trip"})
+    conversation_id = created.json()["id"]
+    client.post(
+        f"/api/conversations/{conversation_id}/messages",
+        json={"role": "user", "content": "backup test message"},
+    )
+    exported = client.get("/api/backup/export", headers={"Authorization": "Bearer test-backup-token"})
+    assert exported.status_code == 200
+    snapshot = exported.json()
+    assert snapshot["format"] == "lumen-ai-backup"
+    assert any(c["title"] == "Backup round trip" for c in snapshot["conversations"])
+    restored = client.post(
+        "/api/backup/restore",
+        headers={"Authorization": "Bearer test-backup-token"},
+        json={"snapshot": snapshot},
+    )
+    assert restored.status_code == 200
+    assert restored.json()["restored_conversations"] == len(snapshot["conversations"])
+    assert any(c["title"] == "Backup round trip" for c in client.get("/api/conversations").json()["conversations"])
+
+
+def test_backup_rejects_bad_token_and_invalid_snapshot(monkeypatch):
+    monkeypatch.setenv("LUMEN_BACKUP_TOKEN", "correct-token")
+    denied = client.get("/api/backup/export", headers={"Authorization": "Bearer wrong-token"})
+    assert denied.status_code == 401
+    invalid = client.post(
+        "/api/backup/restore",
+        headers={"Authorization": "Bearer correct-token"},
+        json={"snapshot": {"format": "not-lumen", "version": 99, "conversations": [], "messages": []}},
+    )
+    assert invalid.status_code == 422
