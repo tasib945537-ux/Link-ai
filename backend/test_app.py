@@ -70,3 +70,16 @@ def test_unavailable_hosted_provider_returns_clear_error(monkeypatch):
     assert response.status_code == 503
     assert "No AI model is connected" in response.json()["detail"]
     monkeypatch.setitem(module.PROVIDERS[0], "available", original)
+
+
+def test_conversation_crud_and_message_history():
+    created = client.post("/api/conversations", json={"title":"Context test"})
+    assert created.status_code == 200
+    conversation_id = created.json()["id"]
+    first = client.post(f"/api/conversations/{conversation_id}/messages", json={"role":"user","content":"Remember my project is Lumen AI."})
+    second = client.post(f"/api/conversations/{conversation_id}/messages", json={"role":"assistant","content":"I will use that context in this chat."})
+    assert first.status_code == 200 and second.status_code == 200
+    loaded = client.get(f"/api/conversations/{conversation_id}")
+    assert loaded.status_code == 200
+    assert [m["role"] for m in loaded.json()["messages"]] == ["user","assistant"]
+    assert loaded.json()["messages"][0]["content"] == "Remember my project is Lumen AI."
