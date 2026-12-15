@@ -305,11 +305,11 @@ async def append_message(conversation_id:int,body:MessageCreate):
     return {"ok":True}
 
 @app.post("/api/search")
-async def web_search(payload:dict[str,Any]):
-    query=str(payload.get("query","")).strip()
-    if not query or len(query)>400:
+async def web_search(payload:SearchRequest):
+    query=payload.query.strip()
+    if not query:
         raise HTTPException(422,"Search query must be 1–400 characters.")
-    return await search_web(query,int(payload.get("limit",8)))
+    return await search_web(query,payload.limit)
 
 
 class ResearchRequest(BaseModel):
@@ -323,6 +323,12 @@ class BrowserReadRequest(BaseModel):
 class PromptAssistRequest(BaseModel):
     task: str = Field(min_length=1, max_length=6000)
     style: str = Field(default="improve", pattern="^(improve|explain|plan|debug|code)$")
+    model: str | None = Field(default=None, max_length=120)
+    provider_id: str = Field(default="kilo-free", min_length=1, max_length=80)
+
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=400)
+    limit: int = Field(default=8, ge=1, le=10)
 
 @app.get("/api/web/status")
 async def web_status():
