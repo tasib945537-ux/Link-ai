@@ -237,3 +237,50 @@ def test_backup_rejects_bad_token_and_invalid_snapshot(monkeypatch):
         json={"snapshot": {"format": "not-lumen", "version": 99, "conversations": [], "messages": []}},
     )
     assert invalid.status_code == 422
+
+
+
+def test_media_status_reports_unconfigured_providers(monkeypatch):
+    for name in ("IMAGE_BASE_URL","IMAGE_API_KEY","IMAGE_MODEL","AUDIO_BASE_URL","AUDIO_API_KEY","STT_MODEL","TTS_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    response = client.get("/api/media/status")
+    assert response.status_code == 200
+    capabilities = response.json()["capabilities"]
+    assert capabilities == {
+        "image_generation": False,
+        "speech_to_text": False,
+        "text_to_speech": False,
+        "video_generation": False,
+    }
+
+
+def test_media_generation_endpoints_fail_closed_without_provider(monkeypatch):
+    for name in ("IMAGE_BASE_URL","IMAGE_API_KEY","IMAGE_MODEL","AUDIO_BASE_URL","AUDIO_API_KEY","STT_MODEL","TTS_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    image = client.post("/api/media/image/generate", json={"prompt":"A simple blue circle"})
+    speech = client.post("/api/media/audio/speech", json={"text":"Hello"})
+    transcript = client.post(
+        "/api/media/audio/transcribe",
+        files={"file": ("voice.wav", b"RIFF0000WAVE", "audio/wav")},
+    )
+    assert image.status_code == 503
+    assert speech.status_code == 503
+    assert transcript.status_code == 503
+
+
+def test_media_request_validation():
+    bad_size = client.post(
+        "/api/media/image/generate",
+        json={"prompt":"Test image", "size":"1x1"},
+    )
+    empty_text = client.post("/api/media/audio/speech", json={"text":""})
+    assert bad_size.status_code == 422
+    assert empty_text.status_code == 422
+
+
+def test_media_tools_are_described_as_configurable():
+    response = client.get("/api/tools")
+    items = {item["id"]: item for item in response.json()["tools"]}
+    assert items["image-studio"]["status"] == "configurable"
+    assert items["audio-studio"]["status"] == "configurable"
+    assert items["video-studio"]["status"] == "planned"
