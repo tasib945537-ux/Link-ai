@@ -30,7 +30,9 @@ def test_unknown_provider_is_rejected():
 def test_homepage_is_served():
     response = client.get("/")
     assert response.status_code == 200
-    assert "LUMEN" in response.text
+    assert "Lumen AI" in response.text
+    assert "What can I help with?" in response.text
+    assert "Apps & connections" in response.text
 
 def test_integrations_catalog_is_available_without_secrets():
     response = client.get("/api/integrations")
