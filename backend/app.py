@@ -304,6 +304,10 @@ async def append_message(conversation_id:int,body:MessageCreate):
         raise HTTPException(404,str(exc)) from exc
     return {"ok":True}
 
+class SearchRequest(BaseModel):
+    query: str = Field(min_length=1, max_length=400)
+    limit: int = Field(default=8, ge=1, le=10)
+
 @app.post("/api/search")
 async def web_search(payload:SearchRequest):
     query=payload.query.strip()
@@ -325,10 +329,6 @@ class PromptAssistRequest(BaseModel):
     style: str = Field(default="improve", pattern="^(improve|explain|plan|debug|code)$")
     model: str | None = Field(default=None, max_length=120)
     provider_id: str = Field(default="kilo-free", min_length=1, max_length=80)
-
-class SearchRequest(BaseModel):
-    query: str = Field(min_length=1, max_length=400)
-    limit: int = Field(default=8, ge=1, le=10)
 
 @app.get("/api/web/status")
 async def web_status():
