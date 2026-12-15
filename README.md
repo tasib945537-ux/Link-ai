@@ -56,3 +56,8 @@ No model weights are included. The current hosted Render service has no AI infer
 
 ## License
 MIT — see [LICENSE](LICENSE).
+
+
+## Hosted AI model setup
+
+See [AI Provider Setup](docs/AI_PROVIDER_SETUP.md) for configuring a secured OpenAI-compatible provider, checking model readiness, and understanding hosted inference and persistence limitations. Chat requests now include recent conversation turns when a conversation ID is supplied.
