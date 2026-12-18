@@ -7,7 +7,8 @@ Lumen AI is a modular, self-hostable AI workspace. Current modules include multi
 
 ## Current capabilities
 - FastAPI backend and responsive web workspace.
-- Server-configured OpenAI-compatible model providers. Hosted deployments explicitly report when no model endpoint is connected; a successful health check does not mean AI inference is active.
+- Configurable OpenAI-compatible model providers.
+- Docker Compose starter that runs Lumen API, a private Ollama inference server, and SearXNG.
 - SQLite conversation storage for a single-server/local installation.
 - PDF, DOCX, XLSX and ZIP import/export endpoints, including bounded text extraction from PDF, DOCX, XLSX, TXT, Markdown, CSV and JSON.
 - GIF creation from 2–24 uploaded image frames.
@@ -15,23 +16,22 @@ Lumen AI is a modular, self-hostable AI workspace. Current modules include multi
 - App integration catalog and secure MCP server metadata allowlist (OAuth and remote tool execution are not active yet).
 - Coding assistant through the selected chat model (does not execute code).
 - Android HTTPS WebView companion with the hosted workspace URL preconfigured and debug APK workflow.
-- Docker Compose starter for local API + SearXNG.
 
-## Run locally (Python 3.11+)
-```bash
-python -m venv .venv
-# Termux/Linux/macOS: source .venv/bin/activate
-pip install -r backend/requirements.txt
-cp .env.example .env
-uvicorn backend.app:app --host 127.0.0.1 --port 8000
-```
-Open http://127.0.0.1:8000. Configure `MODEL_BASE_URL` and `MODEL_NAME` for a reachable model server. Set `SEARXNG_URL` to a trusted SearXNG JSON endpoint to enable search.
+## Run locally with self-hosted AI (Docker Compose)
 
-## Docker Compose
-See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md). `docker compose up --build -d` starts the API and a private SearXNG service for local development.
+1. Install Docker Engine/Desktop and Docker Compose.
+2. Copy `.env.example` to `.env`.
+3. Run `docker compose up --build -d`.
+4. Download the default local model: `docker compose exec ollama ollama pull qwen2.5:3b`.
+5. Open http://localhost:8000.
+
+This runs model inference on your own computer/server, avoiding third-party AI API request quotas. It is not unlimited: your own hardware, memory, speed, disk, and electricity are the limits. See [local deployment guide](docs/DEPLOYMENT.md).
+
+## Hosted service
+The existing Render web service can host the web/API layer, but its free instance is not suitable for running large model weights. To use your own inference with the hosted site, a separately hosted Ollama machine must be securely reachable and configured as the model endpoint. Do not expose Ollama directly to the public internet.
 
 ## Android companion
-See [docs/ANDROID.md](docs/ANDROID.md). The GitHub Actions workflow builds a debug APK artifact; it is not a Play Store release. The companion opens the hosted Lumen AI web workspace by default.
+See [docs/ANDROID.md](docs/ANDROID.md). The companion opens the hosted Lumen AI web workspace by default; the APK workflow builds a debug APK artifact.
 
 ## Guides
 - [File import/export guide](docs/FILE-TOOLS.md)
@@ -44,20 +44,14 @@ See [docs/ANDROID.md](docs/ANDROID.md). The GitHub Actions workflow builds a deb
 - [Termux setup](docs/TERMUX.md)
 - [App integrations and MCP connection plan](docs/INTEGRATIONS.md)
 - [Roadmap](ROADMAP.md)
-- [App integrations and MCP](docs/INTEGRATIONS.md)
 - [Open-source components reviewed](docs/OPEN_SOURCE_COMPONENTS.md)
 - [Connector security checklist](docs/CONNECTOR_SECURITY.md)
 
 ## Not yet connected
-Image generation/editing, video generation/editing, speech-to-text, text-to-speech, and an isolated code execution sandbox still need separate providers/services. The code assistant drafts/reviews code but never executes it. OAuth authorization, per-user connection storage, live MCP tool execution, authentication, multi-user access isolation, production storage, quotas, and public-deployment hardening are also not complete.
+AI image generation/editing, video generation/editing, speech-to-text, text-to-speech, and an isolated code execution sandbox still need separate providers/services. OAuth authorization, per-user connection storage, live MCP tool execution, authentication, multi-user access isolation, production storage, quotas, and public-deployment hardening are not complete.
 
 ## Important
-No model weights are included. The current hosted Render service has no AI inference provider connected yet. Local inference requires capable hardware; hosted providers may require accounts, tokens, quotas, or payment. Free hosted inference is not guaranteed and generally has provider-specific limits. Never commit API keys. Do not expose this development service publicly without authentication and security review.
+No model weights are included in the repository; Ollama downloads them to its own persistent Docker volume. Hosted free inference is not guaranteed and generally has provider-specific limits. Never commit API keys. Do not expose this development service publicly without authentication and security review.
 
 ## License
 MIT — see [LICENSE](LICENSE).
-
-
-## Hosted AI model setup
-
-See [AI Provider Setup](docs/AI_PROVIDER_SETUP.md) for configuring a secured OpenAI-compatible provider, checking model readiness, and understanding hosted inference and persistence limitations. Chat requests now include recent conversation turns when a conversation ID is supplied.
