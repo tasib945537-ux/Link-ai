@@ -4,18 +4,26 @@ services:
     ports:
       - "8000:8000"
     environment:
-      MODEL_BASE_URL: ${MODEL_BASE_URL:-http://host.docker.internal:11434/v1}
-      MODEL_NAME: ${MODEL_NAME:-qwen2.5:3b}
-      MODEL_API_KEY: ${MODEL_API_KEY:-local-only}
+      MODEL_BASE_URL: http://ollama:11434/v1
+      MODEL_NAME: ${OLLAMA_MODEL:-qwen2.5:3b}
+      MODEL_API_KEY: local-only
       SEARXNG_URL: http://searxng:8080
       LUMEN_DB_PATH: /app/data/lumen.sqlite3
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-http://localhost:8000}
     volumes:
       - lumen_data:/app/data
     depends_on:
-      - searxng
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
+      ollama:
+        condition: service_started
+      searxng:
+        condition: service_started
+    restart: unless-stopped
+  ollama:
+    image: ollama/ollama:latest
+    volumes:
+      - ollama_data:/root/.ollama
+    expose:
+      - "11434"
     restart: unless-stopped
   searxng:
     image: searxng/searxng:latest
@@ -28,3 +36,4 @@ services:
       - "8080"
 volumes:
   lumen_data:
+  ollama_data:
